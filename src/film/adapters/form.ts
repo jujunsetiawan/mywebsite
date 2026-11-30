@@ -1,6 +1,47 @@
 import { validateField, validateForm } from './form-validation.ts';
 import { isOnline } from './network.ts';
 
+let captchaLoaded = false;
+let captchaLoading: Promise<void> | null = null;
+
+export function ensureCaptcha(container: HTMLElement | null, siteKey: string): Promise<void> {
+  if (captchaLoaded && (window as any).hcaptcha) return Promise.resolve();
+  if (captchaLoading) return captchaLoading;
+  captchaLoading = new Promise<void>((resolve, reject) => {
+    if (!document.querySelector('script[data-hcaptcha]')) {
+      const s = document.createElement('script');
+      s.src = 'https://js.hcaptcha.com/1/api.js';
+      s.async = true;
+      s.defer = true;
+      s.setAttribute('data-hcaptcha', '1');
+      s.onerror = () => { captchaLoading = null; reject(new Error('load failed')); };
+      s.onload = () => {
+        // wait for hcaptcha global
+        const check = () => {
+          if ((window as any).hcaptcha) { captchaLoaded = true; resolve(); }
+          else setTimeout(check, 50);
+        };
+        check();
+      };
+      document.head.appendChild(s);
+    }
+    // render widget if container
+    if (container && siteKey && !(container as any).dataset.rendered) {
+      (container as any).dataset.rendered = '1';
+      // hCaptcha auto-renders via data-sitekey? Use explicit render when ready
+      const tryRender = () => {
+        if ((window as any).hcaptcha) {
+          try { (window as any).hcaptcha.render(container, { sitekey: siteKey }); } catch {}
+          captchaLoaded = true;
+          resolve();
+        } else setTimeout(tryRender, 50);
+      };
+      tryRender();
+    }
+  });
+  return captchaLoading;
+}
+
 const FIELD_IDS: Record<string, string> = {
   name: 'contact-name',
   contact: 'contact-contact',
@@ -41,6 +82,7 @@ function setError(field: string, message: string | null): void {
 export function wireForm(form: HTMLFormElement, t: (key: string) => string): void {
   form.setAttribute('novalidate', '');
   const fields = ['name', 'contact', 'message'];
+  FIELD_IDS.captcha = 'hcaptcha-container';
   for (const f of fields) {
     const input = document.getElementById(FIELD_IDS[f]) as HTMLInputElement | HTMLTextAreaElement | null;
     if (!input) continue;
@@ -75,6 +117,26 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
 
   let sending = false;
 
+  const section = form.closest('section') as HTMLElement | null;
+  const siteKey = form.getAttribute('data-hcaptcha-site-key') || '';
+  const captchaContainer = document.getElementById('hcaptcha-container');
+  const triggerCaptcha = () => { ensureCaptcha(captchaContainer, siteKey).catch(() => {}); };
+  if (section && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        triggerCaptcha();
+        io.disconnect();
+      }
+    }, { rootMargin: '100% 0px 100% 0px' });
+    io.observe(section);
+  }
+  for (const f of fields) {
+    const input = document.getElementById(FIELD_IDS[f]);
+    if (input) input.addEventListener('focus', triggerCaptcha, { once: true });
+  }
+  const consentEl = document.getElementById(FIELD_IDS.consent);
+  if (consentEl) consentEl.addEventListener('focus', triggerCaptcha, { once: true });
+
   async function submitForm() {
     if (sending) return;
     const values = {
@@ -95,6 +157,20 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
       showError('network');
       return;
     }
+    // ensure captcha loaded
+    try {
+      await ensureCaptcha(captchaContainer, siteKey);
+    } catch {
+      setSending(false); sending = false; showError('network'); return;
+    }
+    const token = (captchaContainer?.querySelector('textarea[name=\"h-captcha-response\"]') as HTMLTextAreaElement | null)?.value
+      || (window as any).hcaptcha?.getResponse?.() || '';
+    if (!token) {
+      setError('captcha', t('form.error.captcha'));
+      const el = document.getElementById(FIELD_IDS.captcha);
+      if (el) (el as HTMLElement).focus();
+      return;
+    }
     // sending state
     sending = true;
     setSending(true);
@@ -111,8 +187,9 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
       // contact field may be email or phone; include as email if looks like email else phone
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.contact)) body.email = values.contact;
       else body.phone = values.contact;
-      const company = (document.getElementById('contact-company') as HTMLInputElement | null)?.value;
-      if (company) body.company = company;
+       const company = (document.getElementById('contact-company') as HTMLInputElement | null)?.value;
+       if (company) body.company = company;
+       body['h-captcha-response'] = token;
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },

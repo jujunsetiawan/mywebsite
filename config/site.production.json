@@ -1,14 +1,15 @@
 {
-  "env": "production",
-  "productionOrigin": "https://jun-portfolio.jujunsetiawan10.workers.dev",
-  "mediaBase": "/media",
-  "analyticsToken": null,
-  "contact": {
-    "endpoint": "https://api.web3forms.com/submit",
-    "accessKey": "00000000-0000-4000-8000-00000000a001"
-  },
-  "features": {
-    "hubLinks": false,
-    "contact": true
-  }
+    "env":  "production",
+    "productionOrigin":  "https://jun-portfolio.jujunsetiawan10.workers.dev",
+    "mediaBase":  "/media",
+    "analyticsToken":  null,
+    "contact":  {
+                    "endpoint":  "https://api.web3forms.com/submit",
+                    "accessKey":  "00000000-0000-4000-8000-00000000a001",
+                    "hcaptchaSiteKey":  "00000000-0000-4000-8000-00000000c001"
+                },
+    "features":  {
+                     "hubLinks":  false,
+                     "contact":  true
+                 }
 }

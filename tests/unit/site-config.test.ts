@@ -24,7 +24,7 @@ function valid(env: SiteConfig['env']): SiteConfig {
     productionOrigin: 'https://jun-portfolio.example.workers.dev',
     mediaBase: '/media',
     analyticsToken: null,
-    contact: { endpoint: 'https://api.web3forms.com/submit', accessKey: '00000000-0000-4000-8000-000000000001' },
+    contact: { endpoint: 'https://api.web3forms.com/submit', accessKey: '00000000-0000-4000-8000-000000000001', hcaptchaSiteKey: 'test-site-key' },
     features: { hubLinks: false, contact: false },
   };
 }

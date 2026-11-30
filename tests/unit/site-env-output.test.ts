@@ -15,7 +15,7 @@ const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'site-env-'));
 
 const BEACON_SRC = 'https://static.cloudflareinsights.com/beacon.min.js';
 const CSP =
-  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.web3forms.com";
+  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com";
 const PREVIEW_HEADERS = `/*\n  X-Robots-Tag: noindex\n  Content-Security-Policy: ${CSP}\n`;
 const PRODUCTION_ROBOTS =
   'User-agent: *\nAllow: /\nSitemap: https://jun-portfolio.example.workers.dev/sitemap-index.xml\n';
@@ -26,7 +26,7 @@ function config(env: SiteConfig['env'], analyticsToken: string | null = null): S
     productionOrigin: 'https://jun-portfolio.example.workers.dev',
     mediaBase: '/media',
     analyticsToken,
-    contact: { endpoint: 'https://api.web3forms.com/submit', accessKey: '00000000-0000-4000-8000-000000000001' },
+    contact: { endpoint: 'https://api.web3forms.com/submit', accessKey: '00000000-0000-4000-8000-000000000001', hcaptchaSiteKey: 'test-site-key' },
     features: { hubLinks: false, contact: true },
   };
 }

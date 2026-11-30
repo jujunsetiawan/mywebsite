@@ -73,6 +73,7 @@ export const COPY_KEYS = [
   'form.sent',
   'form.error.network',
   'form.error.provider',
+  'form.error.captcha',
   'form.retry',
 ] as const;
 

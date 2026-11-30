@@ -44,7 +44,7 @@ const privacyHref = localePath(lang, PRIVACY_PATH);
   <div class="contact-grid">
     <div class="contact-channel contact-channel-form">
       <h3 id="hubungi-form-heading" class="t-ui-caps contact-channel-heading">{formHeading}</h3>
-      <form id="contact-form" class="contact-form" action={contact.endpoint} method="post" aria-labelledby="hubungi-form-heading" data-endpoint={contact.endpoint} data-access-key={contact.accessKey}>
+      <form id="contact-form" class="contact-form" action={contact.endpoint} method="post" aria-labelledby="hubungi-form-heading" data-endpoint={contact.endpoint} data-access-key={contact.accessKey} data-hcaptcha-site-key={contact.hcaptchaSiteKey}>
         <input type="hidden" name="access_key" value={contact.accessKey} />
         <div class="contact-field">
           <label class="t-ui-caps contact-label" for="contact-name">{labelName}</label>
@@ -70,6 +70,7 @@ const privacyHref = localePath(lang, PRIVACY_PATH);
           </label>
         </div>
         <a class="contact-privacy-link t-ui-caps" href={privacyHref}>{privacyLink}</a>
+        <div id="hcaptcha-container" class="hcaptcha-container"></div>
         <button class="contact-submit t-ui-caps" type="submit">{submit}</button>
       </form>
       <div id="contact-success" role="status" aria-live="polite" tabindex="-1" hidden></div>

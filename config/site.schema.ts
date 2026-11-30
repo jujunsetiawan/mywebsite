@@ -24,9 +24,14 @@ const accessKey = z
     error: 'must be a UUID, e.g. "00000000-0000-4000-8000-000000000000"',
   });
 
+const hcaptchaSiteKey = z
+  .string({ error: (issue) => (issue.input === undefined ? 'is required' : 'must be a string') })
+  .min(1);
+
 const contact = z.strictObject({
   endpoint: z.url({ protocol: /^https$/, error: 'must be an https URL' }),
   accessKey,
+  hcaptchaSiteKey,
 });
 
 export const siteConfigSchema = z.strictObject({
