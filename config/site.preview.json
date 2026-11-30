@@ -1,6 +1,6 @@
 {
   "env": "preview",
-  "productionOrigin": "https://jun-portfolio.your-subdomain.workers.dev",
+  "productionOrigin": "https://jun-portfolio.jujunsetiawan10.workers.dev",
   "mediaBase": "/media",
   "analyticsToken": null,
   "features": {
