@@ -145,7 +145,8 @@ for (const copy of LANGS) {
         [...document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')]
           .filter((el) => {
             const cs = getComputedStyle(el);
-            return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.clipPath === 'none' && el.id !== 'main';
+            const r = el.getBoundingClientRect();
+            return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.clipPath === 'none' && el.id !== 'main' && r.width > 0 && r.height > 0;
           })
           .map((el) => {
             const r = el.getBoundingClientRect();
