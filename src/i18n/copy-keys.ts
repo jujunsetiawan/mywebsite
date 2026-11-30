@@ -63,6 +63,12 @@ export const COPY_KEYS = [
   'form.consent',
   'form.privacy-link',
   'form.submit',
+  'form.error.required-name',
+  'form.error.name-too-long',
+  'form.error.required-contact',
+  'form.error.contact-format',
+  'form.error.required-message',
+  'form.error.required-consent',
 ] as const;
 
 export type CopyKey = (typeof COPY_KEYS)[number];

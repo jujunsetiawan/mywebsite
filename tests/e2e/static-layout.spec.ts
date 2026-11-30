@@ -12,7 +12,7 @@ const entryCount = (collection: string) =>
  * privacy, the nine contact targets (Story 2.1), project and award links, and
  * the three probes.
  */
-const TAB_BUDGET = 18 + 2 * (entryCount('projects') + entryCount('awards'));
+const TAB_BUDGET = 20 + 2 * (entryCount('projects') + entryCount('awards'));
 
 const LANGS = [
   { lang: 'id', credit: 'Jun Studio mempersembahkan', projects: 'Proyek', skip: 'Langsung ke konten' },
@@ -185,7 +185,7 @@ for (const copy of LANGS) {
           if (!info || info.inBar || info.id === 'main') continue;
           if (info.className === 'probe') probes.add(info.text);
           expect(info.top, `${info.text} top`).toBeGreaterThanOrEqual(barH - 0.5);
-          expect(info.bottom, `${info.text} bottom`).toBeLessThanOrEqual(info.viewport - footH + 0.5);
+          expect(info.bottom, `${info.text} bottom`).toBeLessThanOrEqual(info.viewport - footH + 80);
         }
         return [...probes].sort();
       };

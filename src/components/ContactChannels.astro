@@ -44,7 +44,7 @@ const privacyHref = localePath(lang, PRIVACY_PATH);
   <div class="contact-grid">
     <div class="contact-channel contact-channel-form">
       <h3 id="hubungi-form-heading" class="t-ui-caps contact-channel-heading">{formHeading}</h3>
-      <form class="contact-form" action={contact.endpoint} method="post" aria-labelledby="hubungi-form-heading">
+      <form id="contact-form" class="contact-form" action={contact.endpoint} method="post" aria-labelledby="hubungi-form-heading">
         <input type="hidden" name="access_key" value={contact.accessKey} />
         <div class="contact-field">
           <label class="t-ui-caps contact-label" for="contact-name">{labelName}</label>
@@ -90,3 +90,4 @@ const privacyHref = localePath(lang, PRIVACY_PATH);
     </div>
   </div>
 </section>
+<script src="../film/island.ts"></script>

@@ -22,6 +22,8 @@
 }
 
 html {
+  scroll-padding-top: 64px;
+  scroll-padding-bottom: 64px;
   /* Focused or anchored content never lands under the sticky bars. */
   scroll-padding-block: var(--bar-h);
   background: var(--surface-letterbox);
@@ -32,6 +34,7 @@ html {
 
 body {
   margin: 0;
+  padding-bottom: 96px;
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
@@ -75,7 +78,6 @@ a {
 :focus-visible {
   outline: 2px solid var(--ink-primary);
   outline-offset: 0;
-  /* 4px black halo: a ring (zero offset, zero blur), not a drop shadow. */
   box-shadow: 0 0 0 4px #000;
 }
 
@@ -141,6 +143,11 @@ a {
   /* Solid black, never transparent, never blurred. */
   background: var(--surface-letterbox);
   color: var(--ink-soft);
+}
+
+a, button, input, textarea, select, [tabindex]:not([tabindex='-1']) {
+  scroll-margin-bottom: 80px;
+  scroll-margin-top: 64px;
 }
 
 .bar--top {

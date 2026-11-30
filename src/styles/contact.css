@@ -5,6 +5,11 @@
 
 .contact {
   max-width: 980px;
+  margin: 0 auto;
+}
+
+#hubungi {
+  padding-bottom: 96px;
 }
 
 .contact-eyebrow {
@@ -183,4 +188,10 @@
 
 .contact-submit:hover {
   background: var(--scene-dawn-2);
+}
+
+.contact-field-error {
+  color: var(--signal-error-text);
+  font-size: var(--type-body-size);
+  min-height: 1em;
 }
