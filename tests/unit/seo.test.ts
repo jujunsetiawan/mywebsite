@@ -167,7 +167,14 @@ describe('sitemap filter', () => {
 });
 
 function siteConfig(env: SiteConfig['env']): SiteConfig {
-  return { env, productionOrigin: ORIGIN, mediaBase: '/media', analyticsToken: null, features: { hubLinks: false, contact: false } };
+  return {
+    env,
+    productionOrigin: ORIGIN,
+    mediaBase: '/media',
+    analyticsToken: null,
+    contact: { endpoint: 'https://api.web3forms.com/submit', accessKey: '00000000-0000-4000-8000-000000000001' },
+    features: { hubLinks: false, contact: true },
+  };
 }
 
 describe('robots.txt per env', () => {

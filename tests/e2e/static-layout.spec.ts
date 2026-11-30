@@ -8,11 +8,11 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 const entryCount = (collection: string) =>
   readdirSync(path.join(process.cwd(), 'content', collection)).filter((name) => name.endsWith('.yaml')).length;
 /**
- * Tab steps for the probe walk: fixed chrome/probe base (Story 1.4) + the
- * footer privacy link (Story 1.7; the backward walk starts past it) + project
- * and award links.
+ * Tab steps for the probe walk: skip link, credit, projects, ID/EN, footer
+ * privacy, the nine contact targets (Story 2.1), project and award links, and
+ * the three probes.
  */
-const TAB_BUDGET = 10 + 1 + entryCount('projects') + entryCount('awards');
+const TAB_BUDGET = 18 + 2 * (entryCount('projects') + entryCount('awards'));
 
 const LANGS = [
   { lang: 'id', credit: 'Jun Studio mempersembahkan', projects: 'Proyek', skip: 'Langsung ke konten' },
@@ -90,16 +90,19 @@ for (const copy of LANGS) {
       }
     });
 
-    test('flag-gated items and film-only toggles are absent while flags are off', async ({ page }) => {
-      for (const key of ['skip-story', 'awards', 'contact']) {
+    test('flag-gated hub items stay absent; the contact pill and section are on', async ({ page }) => {
+      for (const key of ['skip-story', 'awards']) {
         await expect(page.locator(`[data-chrome="${key}"]`)).toHaveCount(0);
       }
-      // The bars hold no hub/contact items; the awards section in the content is Story 1.5's.
+      // Story 2.1: `features.contact` is on, so the pill and the section render.
+      await expect(page.locator('[data-chrome="contact"]')).toHaveCount(1);
+      await expect(page.locator('[data-chrome="contact"]')).toHaveAttribute('href', `/${copy.lang}/#hubungi`);
+      await expect(page.locator('#hubungi')).toHaveCount(1);
+      // The bars hold no hub items; the awards section in the content is Story 1.5's.
       for (const bar of ['header.bar--top', 'footer.bar--bottom']) {
-        await expect(page.locator(bar)).not.toContainText(/Lewati Cerita|Skip Story|Penghargaan|Awards|Hubungi|Contact/);
+        await expect(page.locator(bar)).not.toContainText(/Lewati Cerita|Skip Story/);
       }
-      await expect(page.locator('body')).not.toContainText(/Lewati Cerita|Skip Story|Hubungi|Contact/);
-      await expect(page.locator('button')).toHaveCount(0);
+      await expect(page.locator('body')).not.toContainText(/Lewati Cerita|Skip Story/);
     });
 
     test('skip link is first in tab order and moves focus to #main', async ({ page, browserName }) => {
@@ -279,10 +282,11 @@ for (const size of SIZES) {
         expect(await reflowProblems(page)).toEqual([]);
         const bars = await barHeights(page);
         const expected = expectedBarHeight(size.width, size.height);
-        expect(bars.top).toBeCloseTo(expected, 0);
+        // Story 2.1: at <= 360px the top bar grows to two 44px rows.
+        expect(bars.top).toBeCloseTo(size.width <= 360 ? 88 : expected, 0);
         expect(bars.bottom).toBeCloseTo(expected, 0);
         const creditVisible = await page.locator('[data-chrome="credit"]').isVisible();
-        expect(creditVisible).toBe(size.width >= 760);
+        expect(creditVisible).toBe(size.width >= 760 || size.width <= 360);
         await attachScreenshot(page, testInfo, `${lang}-${size.name}.png`);
       });
     }
@@ -312,10 +316,10 @@ test.describe('bars drop to 40px', () => {
   ]) {
     test.describe(`${vp.width}x${vp.height}`, () => {
       test.use({ viewport: vp });
-      test('top and bottom bars are 40px', async ({ page }, testInfo) => {
+      test('bottom bar is 40px; the top is 88px only in the two-row narrow bar', async ({ page }, testInfo) => {
         desktopProjectsOnly(testInfo);
         await page.goto('/id/');
-        expect(await barHeights(page)).toEqual({ top: 40, bottom: 40 });
+        expect(await barHeights(page)).toEqual({ top: vp.width <= 360 ? 88 : 40, bottom: 40 });
       });
     });
   }

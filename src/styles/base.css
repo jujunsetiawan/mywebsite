@@ -231,6 +231,34 @@ a {
   }
 }
 
+/*
+ * Story 2.1: with the contact pill on, the narrowest bar wraps into two rows
+ * (credit, then nav + language) instead of overflowing horizontally.
+ */
+@media (max-width: 360px) {
+  html {
+    scroll-padding-block-start: calc(var(--space-min-hit) * 2);
+  }
+
+  .bar--top {
+    height: auto;
+    min-height: var(--bar-h);
+    flex-wrap: wrap;
+    gap: 0;
+  }
+
+  .bar--top .chrome-credit {
+    display: inline-flex;
+    width: 100%;
+  }
+
+  .bar--top .chrome-right {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+}
+
 /* ---------- Content panel ---------- */
 
 .panel {

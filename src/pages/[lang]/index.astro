@@ -6,8 +6,10 @@ import type { GetStaticPaths } from 'astro';
 import StaticLayout from '../../layouts/StaticLayout.astro';
 import ProjectList from '../../components/ProjectList.astro';
 import AwardList from '../../components/AwardList.astro';
+import ContactChannels from '../../components/ContactChannels.astro';
 import { LOCALES, type Locale } from '../../content/schemas.ts';
 import { loadHomeContent } from '../../content/home.ts';
+import { loadContactContent } from '../../content/contact.ts';
 import { loadProfileContent } from '../../content/profile.ts';
 import { loadSiteConfig } from '../../../config/load.ts';
 import { personJsonLd, serializeJsonLd } from '../../seo/person.ts';
@@ -24,8 +26,11 @@ const awardsHeading = await t('page.home.awards-heading', lang);
 const description = await t('page.home.description', lang);
 const { projects, awards } = await loadHomeContent();
 // Story 1.9: one Person JSON-LD per language home, url on the production origin.
+const site = loadSiteConfig();
 const { data: profile } = await loadProfileContent();
-const jsonLd = serializeJsonLd(personJsonLd(profile, lang, loadSiteConfig().productionOrigin));
+const jsonLd = serializeJsonLd(personJsonLd(profile, lang, site.productionOrigin));
+// Story 2.1: contact facts render with the flag; the chrome pill uses the same flag.
+const contact = site.features.contact ? (await loadContactContent()).data : null;
 ---
 
 <StaticLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path="">
@@ -39,4 +44,9 @@ const jsonLd = serializeJsonLd(personJsonLd(profile, lang, loadSiteConfig().prod
     <h2 id="penghargaan-heading" class="t-subtitle-serif">{awardsHeading}</h2>
     <AwardList lang={lang} awards={awards} />
   </section>
+  {
+    contact !== null && (
+      <ContactChannels lang={lang} contact={site.contact} whatsapp={contact.whatsapp} email={contact.email} />
+    )
+  }
 </StaticLayout>

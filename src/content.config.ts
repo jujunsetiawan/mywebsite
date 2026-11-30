@@ -4,6 +4,7 @@ import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import {
   awardSchema,
+  contactSchema,
   filmCopySchema,
   privacySchema,
   profileSchema,
@@ -60,5 +61,15 @@ export const collections = {
       generateId: ({ entry }) => entry.replace(/\.yaml$/, ''),
     }),
     schema: profileSchema,
+  }),
+  // Contact facts (Story 2.1): a single entry,
+  // `content/contact/contact.yaml` (`loadContactContent()` fails the build for zero or several).
+  contact: defineCollection({
+    loader: glob({
+      pattern: '*.yaml',
+      base: baseFor('contact'),
+      generateId: ({ entry }) => entry.replace(/\.yaml$/, ''),
+    }),
+    schema: contactSchema,
   }),
 };

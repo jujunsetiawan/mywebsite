@@ -261,6 +261,24 @@ export const profileSchema = z.strictObject({
 
 export type Profile = z.infer<typeof profileSchema>;
 
+/**
+ * Display phone number: `+` country code, then space- and hyphen-separated
+ * groups (e.g. `+62 856-9507-8232`). The `wa.me` URL is derived from its digits.
+ */
+export const PHONE_PATTERN = /^\+\d{1,3} \d{2,4}-\d{3,4}-\d{3,4}$/;
+
+const phone = z
+  .string({ error: (issue) => (issue.input === undefined ? 'is required' : 'must be a string') })
+  .regex(PHONE_PATTERN, { error: 'must be a display phone number, e.g. "+62 856-9507-8232"' });
+
+/** `content/contact/contact.yaml` — the single contact-facts entry (Story 2.1). */
+export const contactSchema = z.strictObject({
+  whatsapp: phone,
+  email,
+});
+
+export type Contact = z.infer<typeof contactSchema>;
+
 /** One keyed piece of static UI copy (`content/film-copy/<key>.yaml`). */
 export const filmCopySchema = z.strictObject({
   text: localized(),

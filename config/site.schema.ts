@@ -17,11 +17,24 @@ const origin = z
     }
   }, 'must be a bare https origin without path or trailing slash (e.g. https://example.workers.dev)');
 
+/** Public Web3Forms key (AD-25): committed, one per environment. */
+const accessKey = z
+  .string({ error: (issue) => (issue.input === undefined ? 'is required' : 'must be a string') })
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, {
+    error: 'must be a UUID, e.g. "00000000-0000-4000-8000-000000000000"',
+  });
+
+const contact = z.strictObject({
+  endpoint: z.url({ protocol: /^https$/, error: 'must be an https URL' }),
+  accessKey,
+});
+
 export const siteConfigSchema = z.strictObject({
   env: z.enum(SITE_ENVS),
   productionOrigin: origin,
   mediaBase: z.literal('/media'),
   analyticsToken: z.string().trim().min(1, 'must be a non-empty string or null').nullable(),
+  contact,
   features: z.strictObject({
     hubLinks: z.boolean(),
     contact: z.boolean(),

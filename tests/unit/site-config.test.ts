@@ -24,6 +24,7 @@ function valid(env: SiteConfig['env']): SiteConfig {
     productionOrigin: 'https://jun-portfolio.example.workers.dev',
     mediaBase: '/media',
     analyticsToken: null,
+    contact: { endpoint: 'https://api.web3forms.com/submit', accessKey: '00000000-0000-4000-8000-000000000001' },
     features: { hubLinks: false, contact: false },
   };
 }
@@ -61,7 +62,7 @@ describe('committed config files', () => {
     const config = loadSiteConfig({ siteEnv: env, configDir: realConfigDir });
     expect(config.env).toBe(env);
     expect(config.mediaBase).toBe('/media');
-    expect(config.features).toEqual({ hubLinks: false, contact: false });
+    expect(config.features).toEqual({ hubLinks: false, contact: true });
   });
 
   it('defaults to development when SITE_ENV is unset or empty', () => {
@@ -102,6 +103,17 @@ describe('validation errors name the file and field path', () => {
     ['mediaBase', { mediaBase: '/assets' }, /^\s+mediaBase: /m],
     ['analyticsToken empty', { analyticsToken: '  ' }, /^\s+analyticsToken: /m],
     ['analyticsToken number', { analyticsToken: 42 }, /^\s+analyticsToken: /m],
+    [
+      'missing contact.accessKey',
+      { contact: { endpoint: 'https://api.web3forms.com/submit' } },
+      /^\s+contact\.accessKey: /m,
+    ],
+    [
+      'bad contact.endpoint',
+      { contact: { endpoint: 'http://api.web3forms.com/submit', accessKey: valid('preview').contact.accessKey } },
+      /^\s+contact\.endpoint: /m,
+    ],
+    ['bad contact.accessKey', { contact: { endpoint: 'https://api.web3forms.com/submit', accessKey: 'nope' } }, /^\s+contact\.accessKey: /m],
     ['features.contact', { features: { hubLinks: false, contact: 'no' } }, /^\s+features\.contact: /m],
     ['missing features.hubLinks', { features: { contact: false } }, /^\s+features\.hubLinks: /m],
     ['unknown key', { apiSecret: 'x' }, /apiSecret/],

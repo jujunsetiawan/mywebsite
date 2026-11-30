@@ -48,6 +48,21 @@ export const COPY_KEYS = [
   'page.privacy.last-updated',
   'page.privacy.policy-link',
   'page.privacy.new-tab',
+  'offer.eyebrow',
+  'offer.headline',
+  'offer.headline-accent',
+  'offer.lead',
+  'offer.form-heading',
+  'offer.whatsapp',
+  'offer.email-label',
+  'form.label-name',
+  'form.label-contact',
+  'form.label-company',
+  'form.label-message',
+  'form.message-placeholder',
+  'form.consent',
+  'form.privacy-link',
+  'form.submit',
 ] as const;
 
 export type CopyKey = (typeof COPY_KEYS)[number];

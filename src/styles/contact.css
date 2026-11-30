@@ -1,0 +1,186 @@
+/*
+ * Static contact section (Story 2.1). Global CSS only (CSP `style-src 'self'`):
+ * tokens only, weight 400, radius 0 (pills stay in base.css).
+ */
+
+.contact {
+  max-width: 980px;
+}
+
+.contact-eyebrow {
+  color: var(--ink-muted);
+}
+
+.contact-headline-accent {
+  font-style: italic;
+  color: var(--scene-dawn-2);
+}
+
+.contact-lead {
+  max-width: 60ch;
+  margin-top: var(--space-gutter);
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.contact-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-hairline);
+  margin-top: var(--space-gutter);
+}
+
+@media (min-width: 760px) {
+  .contact-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.contact-channel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-gutter);
+  padding: var(--space-gutter);
+  background: var(--surface-letterbox);
+}
+
+.contact-channel-heading {
+  color: var(--ink-primary);
+}
+
+.contact-channel-link {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--space-min-hit);
+  min-width: var(--space-min-hit);
+  color: var(--ink-primary);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.contact-channel-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.contact-email-value {
+  font-style: italic;
+  color: var(--scene-dawn-2);
+}
+
+.contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-gutter) / 2);
+}
+
+.contact-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-scrim-pad-y);
+}
+
+.contact-label {
+  color: var(--ink-soft);
+}
+
+/* Only the bottom rule: at least the #7A7268 non-text contrast minimum. */
+.contact-field input,
+.contact-field textarea {
+  width: 100%;
+  min-height: var(--space-min-hit);
+  margin: 0;
+  padding: var(--space-scrim-pad-y) 0;
+  border: 0;
+  border-bottom: var(--space-hairline) solid var(--ink-muted);
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--ink-primary);
+  font-family: var(--type-body-family);
+  font-size: var(--type-body-size);
+  font-weight: 400;
+  line-height: var(--type-body-line-height);
+}
+
+.contact-field textarea {
+  min-height: calc(var(--space-min-hit) * 2);
+  resize: vertical;
+}
+
+.contact-field input::placeholder,
+.contact-field textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
+/* Consent: the invisible checkbox covers the whole >= 44px label target. */
+.contact-consent {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-height: var(--space-min-hit);
+}
+
+.contact-checkbox {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.contact-consent-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: var(--space-scrim-pad-y);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.contact-check-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border: var(--space-hairline) solid var(--ink-muted);
+  border-radius: var(--radius-none);
+}
+
+.contact-checkbox:checked + .contact-consent-label .contact-check-mark {
+  background: var(--ink-primary);
+}
+
+.contact-privacy-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-min-hit);
+  min-width: var(--space-min-hit);
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.contact-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  min-height: var(--space-min-hit);
+  min-width: var(--space-min-hit);
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-none);
+  background: var(--ink-primary);
+  color: var(--ink-on-light);
+  cursor: pointer;
+}
+
+.contact-submit:hover {
+  background: var(--scene-dawn-2);
+}

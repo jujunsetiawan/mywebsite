@@ -97,6 +97,11 @@ export function singleProfileEntry<T extends { id: string }>(entries: readonly T
   return singleEntry('profile', entries);
 }
 
+/** The single `content/contact/contact.yaml` entry (Story 2.1). */
+export function singleContactEntry<T extends { id: string }>(entries: readonly T[]): T {
+  return singleEntry('contact', entries);
+}
+
 /** Entries sorted by their `order` field (ascending). */
 export function byOrder<T extends { data: { order: number } }>(entries: readonly T[]): T[] {
   return [...entries].sort((a, b) => a.data.order - b.data.order);
