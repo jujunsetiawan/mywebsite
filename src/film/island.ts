@@ -14,6 +14,9 @@ export function mountIsland(root: Document) {
 
   const host = root.querySelector<HTMLElement>('[data-film-stage]');
   const spacer = root.querySelector<HTMLElement>('[data-film-spacer]');
+  const entry = root.querySelector<HTMLElement>('[data-film-entry]');
+  const offerPresentation = root.querySelector<HTMLElement>('[data-offer-presentation]');
+  entry?.focus({ preventScroll: true });
   if (!host || !spacer) return null;
   let assets: unknown;
   let map: BeatMap;
@@ -30,9 +33,9 @@ export function mountIsland(root: Document) {
   const view = root.defaultView;
   if (timeline && view) {
     const store = createFilmStore(timeline);
-    const canvas = mountCanvas(host);
+    let canvas: ReturnType<typeof mountCanvas> | null = null;
     const render = (state = store.getSnapshot()) => {
-      canvas.render(describePlaceholderFrame(timeline.resolve(state.progress), state, {
+      canvas?.render(describePlaceholderFrame(timeline.resolve(state.progress), state, {
         stageWidth: host.clientWidth,
         stageHeight: host.clientHeight,
         dpr: view.devicePixelRatio || 1,
@@ -41,6 +44,7 @@ export function mountIsland(root: Document) {
     store.subscribe((state) => {
       host.dataset.filmProgress = String(state.progress);
       host.dataset.filmCause = state.cause;
+      offerPresentation?.toggleAttribute('data-active', host.hasAttribute('data-activated') && timeline.resolve(state.progress).beat === 'offer');
       render(state);
     });
     const scroll = mountScrollAdapter(root, {
@@ -66,6 +70,67 @@ export function mountIsland(root: Document) {
     });
     store.setAspect(host.clientWidth / Math.max(host.clientHeight, 1));
     host.dataset.filmState = 'ready';
+    if (entry) {
+      entry.dataset.active = '';
+      entry.setAttribute('aria-modal', 'true');
+      const inertBackground: Element[] = [];
+      for (let current: Element = entry; current.parentElement; current = current.parentElement) {
+        for (const sibling of Array.from(current.parentElement.children)) {
+          if (sibling !== current && !sibling.hasAttribute('inert')) {
+            sibling.setAttribute('inert', '');
+            inertBackground.push(sibling);
+          }
+        }
+        if (current.parentElement === root.body) break;
+      }
+      const dismiss = () => {
+        inertBackground.forEach(element => element.removeAttribute('inert'));
+        entry.hidden = true;
+        entry.removeAttribute('aria-modal');
+      };
+      const startContainer = entry.querySelector<HTMLElement>('[data-entry-start-container]');
+      if (startContainer) startContainer.hidden = false;
+      entry.addEventListener('keydown', event => {
+        if (event.key !== 'Tab') return;
+        const controls = Array.from(entry.querySelectorAll<HTMLElement>('#entry-title, [data-entry-start], [data-entry-skip], [data-entry-contact]'));
+        const index = controls.indexOf(root.activeElement as HTMLElement);
+        const next = event.shiftKey ? (index <= 0 ? controls.length - 1 : index - 1) : (index + 1) % controls.length;
+        if (controls[next]) {
+          event.preventDefault();
+          controls[next].focus();
+        }
+      });
+      const activate = () => {
+        dismiss();
+        host.dataset.activated = '';
+        canvas ??= mountCanvas(host);
+      };
+      entry.querySelector<HTMLButtonElement>('[data-entry-start]')?.addEventListener('click', () => {
+        activate();
+        scroll.scrollToProgress(0);
+        store.setProgress(0, 'boot');
+        root.querySelector<HTMLElement>('[data-act-one]')?.focus({ preventScroll: true });
+      });
+      const skip = timeline.beats.findIndex(beat => beat.id === 'offer');
+      const bindSeek = (selector: string, beat: string | undefined, focus?: string) => {
+        entry.querySelector<HTMLAnchorElement>(selector)?.addEventListener('click', event => {
+          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (!beat || timeline.startOf(beat) === null) {
+            dismiss();
+            return;
+          }
+          event.preventDefault();
+          activate();
+          if (store.seek(beat)) scroll.scrollToProgress(store.getSnapshot().progress);
+          if (focus) root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+        });
+      };
+      bindSeek('[data-entry-skip]', skip > 0 ? timeline.beats[skip - 1]?.id : undefined, '[data-act-five]');
+      bindSeek('[data-entry-contact]', timeline.startOf('offer') === null ? undefined : 'offer', '[data-offer-heading]');
+    } else {
+      canvas = mountCanvas(host);
+      render();
+    }
   }
   return timeline;
 }

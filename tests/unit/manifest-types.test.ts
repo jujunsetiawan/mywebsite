@@ -16,7 +16,7 @@ it('accepts the placeholder contract but rejects malformed shots and unknown ver
 function root(form: object | null, assets: unknown = manifest, shotIds = ['act-one']) {
   const host = { dataset: { manifest: JSON.stringify(assets), beatMap: JSON.stringify({ beats: [{ id: 'I.1', shotIds, start: 0, end: 1, scrollWeight: 1 }] }) } };
   const spacer = { style: {} };
-  return { defaultView: null, querySelector: (selector: string) => selector === '#contact-form' ? form : selector === '[data-film-spacer]' ? spacer : host } as unknown as Document;
+  return { defaultView: null, querySelector: (selector: string) => selector === '#contact-form' ? form : selector === '[data-film-spacer]' ? spacer : selector === '[data-film-stage]' ? host : null } as unknown as Document;
 }
 
 it('loads film without a form', () => {

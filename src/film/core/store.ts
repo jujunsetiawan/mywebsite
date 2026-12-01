@@ -1,6 +1,6 @@
 import type { Timeline } from './timeline.ts';
 
-export type FilmCause = 'scroll' | 'resume' | 'seek';
+export type FilmCause = 'scroll' | 'resume' | 'seek' | 'boot';
 export type AssetTier = 'placeholder';
 export type Motion = 'full';
 

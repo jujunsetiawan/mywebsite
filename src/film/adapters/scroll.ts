@@ -24,6 +24,7 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
   let resizeTimer = 0;
   let epoch = 0;
   let resizing = false;
+  let programmaticY: number | null = null;
   let lastViewportHeight = view.innerHeight || 1;
   const geometryAtMount = createScrollGeometry(options.totalWeight, lastViewportHeight);
 
@@ -62,6 +63,8 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
 
   const publishScroll = () => {
     if (resizing) return;
+    if (source === null && programmaticY !== null && Math.abs(view.scrollY - programmaticY) < 1) return;
+    programmaticY = null;
     const { viewportHeight, start } = geometry();
     lastViewportHeight = viewportHeight;
     target = geometryAtMount.progressFromScroll(view.scrollY - start, viewportHeight);
@@ -115,10 +118,18 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
 
   return {
     scrollToProgress(progress: number) {
+      view.cancelAnimationFrame(frame);
+      view.clearTimeout(resizeTimer);
+      frame = 0;
+      epoch += 1;
+      previousTime = 0;
+      resizing = false;
+      source = null;
       const { viewportHeight, start } = geometry();
       current = progress;
       target = progress;
       view.scrollTo({ top: start + geometryAtMount.scrollFromProgress(progress, viewportHeight), behavior: 'auto' });
+      programmaticY = view.scrollY;
     },
     destroy() {
     view.cancelAnimationFrame(frame);

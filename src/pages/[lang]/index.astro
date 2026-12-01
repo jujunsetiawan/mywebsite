@@ -35,9 +35,27 @@ const jsonLd = serializeJsonLd(personJsonLd(profile, lang, site.productionOrigin
 const contact = site.features.contact ? (await loadContactContent()).data : null;
 const film = await loadFilmContent();
 const acts = await loadFilmActs();
+const entryEyebrow = await t('entry.eyebrow', lang);
+const entryTitle = await t('entry.title', lang);
+const entryInstruction = await t('entry.instruction', lang);
+const entryEnter = await t('entry.enter', lang);
+const entrySkip = await t('entry.skip', lang);
+const entryContact = await t('entry.contact', lang);
 ---
 
 <StaticLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path="">
+  <section class="film-entry" data-film-entry role="dialog" aria-labelledby="entry-title" aria-describedby="entry-instruction" tabindex="-1">
+    <div class="film-entry-content">
+      <p class="t-ui-caps">{entryEyebrow}</p>
+      <h2 id="entry-title" class="t-display-serif" tabindex="0">{entryTitle}</h2>
+      <p id="entry-instruction" class="visually-hidden">{entryInstruction}</p>
+      <div class="film-entry-actions">
+        <span hidden data-entry-start-container><button type="button" data-entry-start>{entryEnter}</button></span>
+        <a class="t-ui-caps" href="#film-ending" data-entry-skip>{entrySkip}</a>
+        {contact !== null && <a class="t-ui-caps" href="#hubungi" data-entry-contact>{entryContact}</a>}
+      </div>
+    </div>
+  </section>
   <div
     class="film-stage"
     data-film-stage
@@ -50,7 +68,7 @@ const acts = await loadFilmActs();
     import { mountIsland } from '../../film/island.ts';
     mountIsland(document);
   </script>
-  <h2 class="visually-hidden" tabindex="-1">{acts[0]!.heading[lang]}</h2>
+  <h2 class="visually-hidden" tabindex="-1" data-act-one>{acts[0]!.heading[lang]}</h2>
   <h1 class="t-title-serif">{title}</h1>
   <p class="home-intro">{intro}</p>
   <h2 class="visually-hidden" tabindex="-1">{acts[1]!.heading[lang]}</h2>
@@ -64,13 +82,14 @@ const acts = await loadFilmActs();
     <AwardList lang={lang} awards={awards} />
   </section>
   <h2 class="visually-hidden" tabindex="-1">{acts[3]!.heading[lang]}</h2>
-  <h2 class="visually-hidden" tabindex="-1">{acts[4]!.heading[lang]}</h2>
+  <h2 class="visually-hidden" tabindex="-1" data-act-five>{acts[4]!.heading[lang]}</h2>
+  <p id="film-ending" tabindex="-1">{acts[4]!.heading[lang]}</p>
   {
     contact !== null && (
-      <>
+      <div data-offer-presentation>
         <h2 class="visually-hidden" tabindex="-1">Offer</h2>
         <ContactChannels lang={lang} contact={site.contact} whatsapp={contact.whatsapp} email={contact.email} />
-      </>
+      </div>
     )
   }
 </StaticLayout>

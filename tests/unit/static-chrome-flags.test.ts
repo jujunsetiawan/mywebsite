@@ -53,7 +53,10 @@ describe('static chrome feature flags', () => {
       const bar = html.match(/<header class="bar bar--top[\s\S]*?<\/header>/)?.[0];
       expect(bar, `${lang}: top bar`).toBeDefined();
       expect(bar).not.toMatch(/Lewati Cerita|Skip Story|Penghargaan|>Awards<|Hubungi|>Contact</);
-      expect(html).not.toMatch(/Lewati Cerita|Skip Story|Hubungi|>Contact</);
+      expect(html).not.toContain('data-entry-contact');
+      expect(html).not.toContain('id="hubungi"');
+      expect(html).not.toContain('mailto:');
+      expect(html).not.toContain('id="contact-form"');
       expect(chromeItem(html, 'projects')).toBe(true);
       expect(chromeItem(html, 'credit')).toBe(true);
     }
@@ -127,6 +130,10 @@ describe('static chrome feature flags', () => {
     expect(en).toContain('>Skip Story<');
     expect(en).toContain('>Awards<');
     expect(en).toMatch(/class="chrome-pill">Contact</);
+    for (const html of [id, en]) {
+      expect(html).toContain('data-entry-contact');
+      expect(html).toContain('id="contact-form"');
+    }
     // Story 1.6: with hubLinks on, project pages show the primary pill into the 3D office.
     for (const slug of projectSlugs()) {
       expect(read(`id/proyek/${slug}/index.html`)).toMatch(

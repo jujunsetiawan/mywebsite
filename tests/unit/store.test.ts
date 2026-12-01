@@ -8,6 +8,13 @@ const timeline = buildTimeline(
 )!;
 
 describe('film store', () => {
+  it('records a boot at zero after earlier progress', () => {
+    const store = createFilmStore(timeline);
+    store.setProgress(0.75, 'scroll');
+    store.setProgress(0, 'boot');
+    expect(store.getSnapshot()).toMatchObject({ progress: 0, cause: 'boot' });
+  });
+
   it('publishes immutable snapshots for named state actions', () => {
     const store = createFilmStore(timeline);
     const snapshots: unknown[] = [];
