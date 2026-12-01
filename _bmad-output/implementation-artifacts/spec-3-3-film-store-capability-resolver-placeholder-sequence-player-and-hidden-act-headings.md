@@ -2,7 +2,7 @@
 title: 'Story 3.3: Film store with actions, capability-resolver stub, placeholder sequence player and hidden act headings'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'db6939cf1df061826df033983ac7ed914955e29b'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -72,6 +72,21 @@ context: []
 ## Spec Change Log
 
 ## Review Triage Log
+
+| Finding | Verdict and evidence |
+| --- | --- |
+| Initial scroll `resume` update is emitted before store subscription | low — verified: the initial callback can run before the subscriber publishes stage data. Patch the island wiring so the current store snapshot is published after subscription. |
+| Canvas geometry remains stale after a viewport resize | medium — verified: the canvas adapter only reuses its prior draw description and the island does not recompute stage aspect or drawable dimensions. Patch by recomputing state/render geometry on resize. |
+| Canvas adapter repaints stale draw data on resize | medium — same root cause as stale island geometry: the adapter cannot create a fresh description itself. The island must submit a fresh draw before the queued paint. |
+| `data-tier` mirrors `cinematic` rather than manifest asset tier | false — the frozen capability requirement explicitly defines the root tier as `cinematic`; `placeholder` is the manifest asset tier, not the CSS capability tier. |
+| Offer heading is hardcoded in English | false — the approved requirement specifies an `Offer` heading; bilingual content validation applies to the five act headings, while the localized contact component supplies its own user-facing heading. |
+| Acts IV and V have no associated server content | false — this story establishes navigable headings only; hidden act media alternatives are explicitly deferred to Story 3.9. |
+| Offer heading does not structurally own the contact component | false — an `h2` correctly labels following sibling content in document reading order; nesting a section in a heading would be invalid HTML. |
+| Preview/development Web3Forms key was replaced | false — this is the separate `d0c57d7` configuration commit, outside this story's implementation; it intentionally provides a non-production test key and is not changed here. |
+| Canvas adapter lacks coverage of its paint path, coalescing, dimensions, and cleanup | medium — verified: existing tests only covered a null context and canvas presence. Add fake-context unit coverage and stage backing-dimension assertions without pixel readback. |
+| A throwing store subscriber can prevent later subscribers from running | false — no supported subscriber throws, and propagating programming errors is intentional rather than silently swallowing them in the pure store. |
+| Contact-disabled configuration lacks Offer heading | false — the contact feature is enabled in all supported runtime configs; the optional form behavior is preserved independently of invalid film data, not a disabled contact feature. |
+| Manifest asset tier is not exposed through `data-tier` | false — `data-tier="cinematic"` is the frozen capability contract; the asset tier remains resolved capability data for player selection. |
 
 ## Design Notes
 
