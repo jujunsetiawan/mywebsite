@@ -313,6 +313,18 @@ export const filmCopySchema = z.strictObject({
 
 export type FilmCopy = z.infer<typeof filmCopySchema>;
 
+/** Five bilingual act names, ordered to match the generated film map. */
+export const filmActsSchema = z.strictObject({
+  acts: z.array(z.strictObject({ id: z.enum(['I', 'II', 'III', 'IV', 'V']), heading: localized() })).length(5),
+}).check((ctx) => {
+  const ids = ctx.value.acts.map(act => act.id);
+  if (ids.join(',') !== 'I,II,III,IV,V') {
+    ctx.issues.push({ code: 'custom', input: ids, path: ['acts'], message: 'must list acts I-V in order' });
+  }
+});
+
+export type FilmActs = z.infer<typeof filmActsSchema>;
+
 /**
  * Formats Zod issues as `<entryId>: <field.path> — <message>` lines. Used by
  * unit tests; `astro build` prints its own error (`<collection> → <entry>`

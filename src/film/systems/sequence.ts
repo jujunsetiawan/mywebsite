@@ -1,0 +1,41 @@
+import type { FilmSnapshot } from '../core/store.ts';
+import type { TimelineFrame } from '../core/timeline.ts';
+import { resolveViewport } from '../core/viewport.ts';
+
+export interface StageGeometry { stageWidth: number; stageHeight: number; dpr: number }
+export interface PlaceholderDraw {
+  color: string;
+  frame: number;
+  drawableWidth: number;
+  drawableHeight: number;
+}
+
+const COLORS: Record<string, string> = {
+  'act-one': '#18233d',
+  'act-two': '#21364a',
+  'act-three': '#3b2c45',
+  'act-four': '#574333',
+  'act-five': '#4b5640',
+  offer: '#5c3b32',
+};
+
+export function describePlaceholderFrame(
+  frame: TimelineFrame,
+  state: Readonly<FilmSnapshot>,
+  geometry: StageGeometry,
+): PlaceholderDraw | null {
+  if (!Number.isFinite(geometry.stageWidth) || !Number.isFinite(geometry.stageHeight) || !Number.isFinite(geometry.dpr)) return null;
+  try {
+    const viewport = resolveViewport({
+      frameWidth: state.aspect,
+      frameHeight: 1,
+      stageWidth: geometry.stageWidth,
+      stageHeight: geometry.stageHeight,
+      dpr: geometry.dpr,
+      fit: 'cover',
+    });
+    return { color: COLORS[frame.shot.id] ?? '#1d1d1d', frame: frame.frame, drawableWidth: viewport.drawableWidth, drawableHeight: viewport.drawableHeight };
+  } catch {
+    return null;
+  }
+}

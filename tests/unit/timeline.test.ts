@@ -10,6 +10,7 @@ const map = {
 const manifest = {
   schemaVersion: 1 as const,
   mediaVersion: 'test-v1',
+  assetTier: 'placeholder' as const,
   shots: [
     { id: 'one', frameCount: 2, authoringFps: 24 },
     { id: 'two', frameCount: 3, authoringFps: 24 },

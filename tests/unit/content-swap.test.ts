@@ -12,7 +12,7 @@ function filmFixture(root: string) {
   const beats = ['I.1', 'II.1', 'III.1', 'IV.1', 'V.1', 'offer'].map((id, i) => ({
     id, scrollWeight: i + 1, shotIds: [`fixture-${i}`], holdReason: 'none', hubLighting: 'morning', cueIds: [],
   }));
-  const manifest = { schemaVersion: 1, mediaVersion: 'fixture-v1', shots: beats.map(b => ({ id: b.shotIds[0], frameCount: 2, authoringFps: 24 })) };
+  const manifest = { schemaVersion: 1, mediaVersion: 'fixture-v1', assetTier: 'placeholder', shots: beats.map(b => ({ id: b.shotIds[0], frameCount: 2, authoringFps: 24 })) };
   writeFileSync(path.join(root, 'beat-map/film.yaml'), stringify({ beats }));
   writeFileSync(path.join(root, 'asset-manifest.json'), JSON.stringify(manifest));
   return { beats, manifest };

@@ -10,6 +10,7 @@ import ContactChannels from '../../components/ContactChannels.astro';
 import { LOCALES, type Locale } from '../../content/schemas.ts';
 import { loadHomeContent } from '../../content/home.ts';
 import { loadFilmContent } from '../../content/beat-map.ts';
+import { loadFilmActs } from '../../content/film-acts.ts';
 import { loadContactContent } from '../../content/contact.ts';
 import { loadProfileContent } from '../../content/profile.ts';
 import { loadSiteConfig } from '../../../config/load.ts';
@@ -33,6 +34,7 @@ const jsonLd = serializeJsonLd(personJsonLd(profile, lang, site.productionOrigin
 // Story 2.1: contact facts render with the flag; the chrome pill uses the same flag.
 const contact = site.features.contact ? (await loadContactContent()).data : null;
 const film = await loadFilmContent();
+const acts = await loadFilmActs();
 ---
 
 <StaticLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path="">
@@ -42,25 +44,33 @@ const film = await loadFilmContent();
     data-beat-map={JSON.stringify(film.map)}
     data-manifest={JSON.stringify(film.manifest)}
     aria-hidden="true"
-  ></div>
+  ><canvas aria-hidden="true"></canvas></div>
   <div class="film-scroll-spacer" data-film-spacer aria-hidden="true"></div>
   <script>
     import { mountIsland } from '../../film/island.ts';
     mountIsland(document);
   </script>
+  <h2 class="visually-hidden" tabindex="-1">{acts[0]!.heading[lang]}</h2>
   <h1 class="t-title-serif">{title}</h1>
   <p class="home-intro">{intro}</p>
+  <h2 class="visually-hidden" tabindex="-1">{acts[1]!.heading[lang]}</h2>
   <section id="proyek" class="home-section" aria-labelledby="proyek-heading">
     <h2 id="proyek-heading" class="t-subtitle-serif">{projectsHeading}</h2>
     <ProjectList lang={lang} projects={projects} />
   </section>
+  <h2 class="visually-hidden" tabindex="-1">{acts[2]!.heading[lang]}</h2>
   <section id="penghargaan" class="home-section" aria-labelledby="penghargaan-heading">
     <h2 id="penghargaan-heading" class="t-subtitle-serif">{awardsHeading}</h2>
     <AwardList lang={lang} awards={awards} />
   </section>
+  <h2 class="visually-hidden" tabindex="-1">{acts[3]!.heading[lang]}</h2>
+  <h2 class="visually-hidden" tabindex="-1">{acts[4]!.heading[lang]}</h2>
   {
     contact !== null && (
-      <ContactChannels lang={lang} contact={site.contact} whatsapp={contact.whatsapp} email={contact.email} />
+      <>
+        <h2 class="visually-hidden" tabindex="-1">Offer</h2>
+        <ContactChannels lang={lang} contact={site.contact} whatsapp={contact.whatsapp} email={contact.email} />
+      </>
     )
   }
 </StaticLayout>

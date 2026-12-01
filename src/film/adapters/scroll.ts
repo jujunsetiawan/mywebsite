@@ -7,10 +7,15 @@ export interface ScrollAdapterOptions {
   onProgress(update: PlayheadUpdate): void;
 }
 
+export interface ScrollAdapter {
+  destroy(): void;
+  scrollToProgress(progress: number): void;
+}
+
 /** The only film module which observes or writes browser scroll state. */
-export function mountScrollAdapter(document: Document, options: ScrollAdapterOptions) {
+export function mountScrollAdapter(document: Document, options: ScrollAdapterOptions): ScrollAdapter {
   const view = document.defaultView;
-  if (!view) return () => {};
+  if (!view) return { destroy: () => {}, scrollToProgress: () => {} };
   let current = 0;
   let target = 0;
   let source: InputSource = null;
@@ -108,7 +113,14 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
   target = current;
   publishResume(false);
 
-  return () => {
+  return {
+    scrollToProgress(progress: number) {
+      const { viewportHeight, start } = geometry();
+      current = progress;
+      target = progress;
+      view.scrollTo({ top: start + geometryAtMount.scrollFromProgress(progress, viewportHeight), behavior: 'auto' });
+    },
+    destroy() {
     view.cancelAnimationFrame(frame);
     view.clearTimeout(resizeTimer);
     view.removeEventListener('scroll', publishScroll);
@@ -118,5 +130,6 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     view.removeEventListener('resize', scheduleResume);
     view.removeEventListener('orientationchange', scheduleResume);
     document.removeEventListener('fullscreenchange', scheduleResume);
+    },
   };
 }
