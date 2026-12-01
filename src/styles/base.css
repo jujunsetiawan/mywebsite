@@ -30,7 +30,10 @@ html {
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  scrollbar-width: none;
 }
+
+html::-webkit-scrollbar { display: none; }
 
 body {
   margin: 0;
@@ -280,6 +283,21 @@ a, button, input, textarea, select, [tabindex]:not([tabindex='-1']) {
 .home-intro {
   max-width: 60ch;
   margin-top: var(--space-gutter);
+}
+
+/* Native document scroll drives the inert placeholder stage; no progress UI is painted. */
+.film-stage {
+  position: sticky;
+  top: var(--bar-h);
+  z-index: 1;
+  height: calc(100lvh - (var(--bar-h) * 2));
+  min-height: 1px;
+  background: var(--surface-panel);
+}
+
+.film-scroll-spacer {
+  height: 800lvh;
+  pointer-events: none;
 }
 
 .home-section {

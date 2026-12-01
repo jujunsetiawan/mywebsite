@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { expect, it } from 'vitest';
 import { beatMapSchema } from '../../src/content/schemas.ts';
-import { deriveRanges } from '../../src/film/core/beat-map.ts';
+import { deriveRanges, isBeatMap } from '../../src/film/core/beat-map.ts';
 import manifest from '../../content/asset-manifest.json';
 
 const { beats } = beatMapSchema.parse(parse(readFileSync(new URL('../../content/beat-map/film.yaml', import.meta.url), 'utf8')));
@@ -36,4 +36,10 @@ it('rejects out-of-sequence acts with otherwise valid unique beats', () => {
 
 it('rejects weights whose normalized range collapses at floating-point precision', () => {
   expect(() => deriveRanges([1e20, 1].map(scrollWeight => ({ ...beats[0]!, scrollWeight })))).toThrow('Unrepresentable progress range');
+});
+
+it('rejects client data with malformed beats before range or timeline work', () => {
+  expect(isBeatMap({ beats: [{ ...beats[0], start: 0, end: 1 }] })).toBe(true);
+  expect(isBeatMap({ beats: [{ id: 'I.1', scrollWeight: 1, shotIds: [], start: 0, end: 1 }] })).toBe(false);
+  expect(isBeatMap({ beats: [{ ...beats[0], start: 1, end: 0 }] })).toBe(false);
 });

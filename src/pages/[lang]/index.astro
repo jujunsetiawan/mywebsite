@@ -36,7 +36,14 @@ const film = await loadFilmContent();
 ---
 
 <StaticLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path="">
-  <div hidden data-beat-map={JSON.stringify(film.map)} data-manifest={JSON.stringify(film.manifest)}></div>
+  <div
+    class="film-stage"
+    data-film-stage
+    data-beat-map={JSON.stringify(film.map)}
+    data-manifest={JSON.stringify(film.manifest)}
+    aria-label="Film sequence"
+  ></div>
+  <div class="film-scroll-spacer" data-film-spacer aria-hidden="true"></div>
   <script>
     import { mountIsland } from '../../film/island.ts';
     mountIsland(document);

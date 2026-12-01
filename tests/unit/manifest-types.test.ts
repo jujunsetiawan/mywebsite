@@ -14,12 +14,13 @@ it('accepts the placeholder contract but rejects malformed shots and unknown ver
 });
 
 function root(form: object | null, assets: unknown = manifest, shotIds = ['act-one']) {
-  const host = { dataset: { manifest: JSON.stringify(assets), beatMap: JSON.stringify({ beats: [{ shotIds, start: 0, end: 1 }] }) } };
-  return { querySelector: (selector: string) => selector === '#contact-form' ? form : host } as Document;
+  const host = { dataset: { manifest: JSON.stringify(assets), beatMap: JSON.stringify({ beats: [{ id: 'I.1', shotIds, start: 0, end: 1, scrollWeight: 1 }] }) } };
+  const spacer = { style: {} };
+  return { defaultView: null, querySelector: (selector: string) => selector === '#contact-form' ? form : selector === '[data-film-spacer]' ? spacer : host } as unknown as Document;
 }
 
 it('loads film without a form', () => {
-  expect(mountIsland(root(null))?.[0]?.shots).toEqual([manifest.shots[0]]);
+  expect(mountIsland(root(null))?.beats[0]?.shots).toEqual([manifest.shots[0]]);
 });
 
 it('refuses unsupported film while still wiring the form', () => {
