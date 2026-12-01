@@ -30,5 +30,6 @@ describe('timeline', () => {
     expect(buildTimeline(map, manifest)?.startOf('II.1')).toBe(0.5);
     expect(buildTimeline({ beats: [{ ...map.beats[0], shotIds: ['missing'] }] } as any, manifest)).toBeNull();
     expect(buildTimeline({ beats: [{ ...map.beats[0], shotIds: [] }] } as any, manifest)).toBeNull();
+    expect(buildTimeline({ beats: [] } as any, manifest)).toBeNull();
   });
 });

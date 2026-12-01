@@ -20,13 +20,25 @@ for (const lang of ['id', 'en'] as const) {
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth)).toBe('none');
   });
 
+  test(`/${lang}/ reports native wheel input for the film playhead`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    const stage = page.locator('[data-film-stage]');
+    await page.mouse.wheel(0, 500);
+    await expect(stage).toHaveAttribute('data-film-source', 'wheel');
+  });
+
   test(`/${lang}/ preserves playhead progress through viewport resize`, async ({ page }) => {
     await page.goto(`/${lang}/`);
     const stage = page.locator('[data-film-stage]');
     const spacer = page.locator('[data-film-spacer]');
     await expect(stage).toHaveAttribute('data-film-cause', 'resume');
     const mountSpacerHeight = await spacer.evaluate((element) => (element as HTMLElement).style.height);
-    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight / 2, behavior: 'auto' }));
+    await page.evaluate(() => {
+      const spacer = document.querySelector<HTMLElement>('[data-film-spacer]')!;
+      const start = window.scrollY + spacer.getBoundingClientRect().top;
+      window.scrollTo({ top: start + (spacer.offsetHeight - window.innerHeight) / 2, behavior: 'auto' });
+    });
+    await expect.poll(async () => Number(await stage.getAttribute('data-film-progress'))).toBeGreaterThan(0.45);
     await expect(stage).toHaveAttribute('data-film-settled', 'true');
     const before = Number(await stage.getAttribute('data-film-progress'));
     await page.setViewportSize({ width: 1200, height: 700 });

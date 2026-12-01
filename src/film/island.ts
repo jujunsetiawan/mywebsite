@@ -23,6 +23,7 @@ export function mountIsland(root: Document) {
   const timeline = buildTimeline(map, assets);
   if (timeline) {
     mountScrollAdapter(root, {
+      stage: host,
       spacer,
       totalWeight: totalWeight(map.beats),
       onProgress: (update) => {

@@ -1,6 +1,7 @@
 import { chaseProgress, createScrollGeometry, type InputSource, type PlayheadUpdate } from '../core/playhead.ts';
 
 export interface ScrollAdapterOptions {
+  stage: HTMLElement;
   spacer: HTMLElement;
   totalWeight: number;
   onProgress(update: PlayheadUpdate): void;
@@ -81,7 +82,11 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
   const noteWheel = () => { source = 'wheel'; };
   const noteTouch = () => { source = 'touch'; };
   const noteKey = (event: KeyboardEvent) => {
-    if ([' ', 'PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp'].includes(event.key)) source = 'key';
+    if (
+      !event.defaultPrevented &&
+      (event.target === document.body || event.target === options.stage) &&
+      [' ', 'PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp'].includes(event.key)
+    ) source = 'key';
   };
   const scheduleResume = () => {
     if ((view.innerHeight || 1) === lastViewportHeight) return;

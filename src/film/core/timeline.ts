@@ -19,6 +19,7 @@ export interface Timeline {
 }
 
 export function buildTimeline(map: BeatMap, manifest: Manifest): Timeline | null {
+  if (!map.beats.length) return null;
   const byId = new Map(manifest.shots.map(shot => [shot.id, shot]));
   const beats = map.beats.map((beat) => {
     if (beat.shotIds.length === 0) return null;

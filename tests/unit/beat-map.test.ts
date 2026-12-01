@@ -40,6 +40,13 @@ it('rejects weights whose normalized range collapses at floating-point precision
 
 it('rejects client data with malformed beats before range or timeline work', () => {
   expect(isBeatMap({ beats: [{ ...beats[0], start: 0, end: 1 }] })).toBe(true);
+  expect(isBeatMap({ beats: [] })).toBe(false);
   expect(isBeatMap({ beats: [{ id: 'I.1', scrollWeight: 1, shotIds: [], start: 0, end: 1 }] })).toBe(false);
   expect(isBeatMap({ beats: [{ ...beats[0], start: 1, end: 0 }] })).toBe(false);
+  expect(isBeatMap({ beats: [{ ...beats[0], start: 0.1, end: 1 }] })).toBe(false);
+  expect(isBeatMap({ beats: [{ ...beats[0], start: 0, end: 0.5 }] })).toBe(false);
+  expect(isBeatMap({ beats: [
+    { ...beats[0], scrollWeight: Number.MAX_VALUE, start: 0, end: 0.5 },
+    { ...beats[1], scrollWeight: Number.MAX_VALUE, start: 0.5, end: 1 },
+  ] })).toBe(false);
 });
