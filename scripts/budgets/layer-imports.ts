@@ -35,7 +35,7 @@ export const LAYER_RULES: readonly LayerRule[] = [
     name: 'core-no-systems-or-adapters',
     from: 'src/film/core',
     forbidImports: ['src/film/systems', 'src/film/adapters'],
-    forbidBrowserGlobals: false,
+    forbidBrowserGlobals: true,
   },
   {
     name: 'pages-no-core-or-systems',
@@ -200,7 +200,7 @@ function isKeyPosition(text: string, start: number, end: number): boolean {
 
 export function findBrowserGlobals(code: string): GlobalRef[] {
   const text = sanitize(code, true);
-  const re = new RegExp(`(?<![\\w$.])(${BROWSER_GLOBALS.join('|')})(?![\\w$])`, 'g');
+  const re = new RegExp(`(?<![\\w$.])(?:globalThis\\s*\\.\\s*)?(${BROWSER_GLOBALS.join('|')})(?![\\w$])`, 'g');
   return [...text.matchAll(re)]
     .filter((m) => !isKeyPosition(text, m.index ?? 0, (m.index ?? 0) + (m[1] ?? '').length))
     .map((m) => ({ name: m[1] ?? '', index: m.index ?? 0 }));

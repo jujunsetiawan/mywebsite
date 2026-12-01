@@ -120,6 +120,25 @@ test.describe('static contact section with JS disabled', () => {
   }
 });
 
+for (const lang of ['id', 'en'] as const) {
+  test(`/${lang}/ keeps hCaptcha off until the form is reached`, async ({ page }) => {
+    const captchaRequests: string[] = [];
+    page.on('request', (request) => {
+      if (/hcaptcha\.com/.test(request.url())) captchaRequests.push(request.url());
+    });
+
+    await page.goto(`/${lang}/`);
+    await page.waitForLoadState('networkidle');
+    expect(captchaRequests, 'no hCaptcha request before the form is reached').toEqual([]);
+
+    await page.locator('#hubungi').scrollIntoViewIfNeeded();
+    await expect.poll(() => captchaRequests.some((url) => url.includes('js.hcaptcha.com')), {
+      message: 'hCaptcha loads once the contact form is reached',
+      timeout: 20_000,
+    }).toBe(true);
+  });
+}
+
 test('hub links stay off; Hubungi reaches #hubungi at 320/390/844/1440 px without overflow', async ({
   page,
 }, testInfo) => {

@@ -9,6 +9,7 @@ import AwardList from '../../components/AwardList.astro';
 import ContactChannels from '../../components/ContactChannels.astro';
 import { LOCALES, type Locale } from '../../content/schemas.ts';
 import { loadHomeContent } from '../../content/home.ts';
+import { loadFilmContent } from '../../content/beat-map.ts';
 import { loadContactContent } from '../../content/contact.ts';
 import { loadProfileContent } from '../../content/profile.ts';
 import { loadSiteConfig } from '../../../config/load.ts';
@@ -31,9 +32,15 @@ const { data: profile } = await loadProfileContent();
 const jsonLd = serializeJsonLd(personJsonLd(profile, lang, site.productionOrigin));
 // Story 2.1: contact facts render with the flag; the chrome pill uses the same flag.
 const contact = site.features.contact ? (await loadContactContent()).data : null;
+const film = await loadFilmContent();
 ---
 
 <StaticLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path="">
+  <div hidden data-beat-map={JSON.stringify(film.map)} data-manifest={JSON.stringify(film.manifest)}></div>
+  <script>
+    import { mountIsland } from '../../film/island.ts';
+    mountIsland(document);
+  </script>
   <h1 class="t-title-serif">{title}</h1>
   <p class="home-intro">{intro}</p>
   <section id="proyek" class="home-section" aria-labelledby="proyek-heading">

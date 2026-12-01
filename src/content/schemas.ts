@@ -54,6 +54,33 @@ const slug = z
   .string({ error: (issue) => (issue.input === undefined ? 'is required' : 'must be a string') })
   .regex(SLUG_PATTERN, { error: 'must be kebab-case (lowercase letters and digits separated by single hyphens)' });
 
+const acts = ['I', 'II', 'III', 'IV', 'V', 'offer'];
+const beat = z.strictObject({
+  id: z.string().regex(/^(?:(?:I|II|III|IV|V)\.[1-9]\d*|offer)$/),
+  scrollWeight: z.number().positive(),
+  shotIds: z.array(slug).min(1),
+  holdReason: z.literal('none'),
+  hubLighting: z.enum(['night-rain', 'night-clear', 'dawn', 'morning']),
+  cueIds: z.tuple([]),
+});
+export type Beat = z.infer<typeof beat>;
+export const beatMapSchema = z.strictObject({ beats: z.array(beat).min(1) }).superRefine(({ beats }, ctx) => {
+  const seen = new Set<string>();
+  const order = new Set<string>();
+  for (const [i, { id }] of beats.entries()) {
+    if (seen.has(id)) ctx.addIssue({ code: 'custom', path: ['beats', i, 'id'], message: `Duplicate beat ${id}` });
+    seen.add(id);
+    const act = id.split('.')[0]!;
+    if (order.has(act) && act !== [...order].at(-1)) {
+      ctx.addIssue({ code: 'custom', path: ['beats', i], message: 'Beats must be grouped by act' });
+    }
+    order.add(act);
+  }
+  if ([...order].join(',') !== acts.join(',')) {
+    ctx.addIssue({ code: 'custom', path: ['beats'], message: 'Expected acts I–V in order, then offer' });
+  }
+});
+
 /** True when `value` is `YYYY-MM-DD` naming a real calendar day. */
 export function isIsoDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

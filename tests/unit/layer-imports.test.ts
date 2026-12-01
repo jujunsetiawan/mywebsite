@@ -46,6 +46,14 @@ describe('layer-import check on fixtures', () => {
 });
 
 describe('checkFile rules', () => {
+  it('detects globalThis browser access but not ordinary object properties', () => {
+    expect(checkFile('src/film/core/a.ts', 'globalThis.document.title')).toHaveLength(1);
+    expect(checkFile('src/film/core/a.ts', 'obj.document; obj.globalThis.document;')).toEqual([]);
+  });
+  it('core cannot access browser globals', () => {
+    expect(checkFile('src/film/core/a.ts', 'document.title').map(v => v.detail))
+      .toEqual(["references browser global 'document'"]);
+  });
   it('core must not import adapters', () => {
     const v = checkFile('src/film/core/a.ts', "import x from '../adapters/b.ts';");
     expect(v.map((x) => x.rule)).toEqual(['core-no-systems-or-adapters']);

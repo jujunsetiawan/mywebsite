@@ -127,7 +127,7 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
         triggerCaptcha();
         io.disconnect();
       }
-    }, { rootMargin: '100% 0px 100% 0px' });
+    });
     io.observe(section);
   }
   for (const f of fields) {

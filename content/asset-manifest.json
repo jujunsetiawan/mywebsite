@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "mediaVersion": "placeholder-v1",
+  "shots": [
+    { "id": "act-one", "frameCount": 1, "authoringFps": 24 },
+    { "id": "act-two", "frameCount": 1, "authoringFps": 24 },
+    { "id": "act-three", "frameCount": 1, "authoringFps": 24 },
+    { "id": "act-four", "frameCount": 1, "authoringFps": 24 },
+    { "id": "act-five", "frameCount": 1, "authoringFps": 24 },
+    { "id": "offer", "frameCount": 1, "authoringFps": 24 }
+  ]
+}

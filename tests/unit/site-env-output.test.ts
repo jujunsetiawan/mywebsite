@@ -15,7 +15,7 @@ const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'site-env-'));
 
 const BEACON_SRC = 'https://static.cloudflareinsights.com/beacon.min.js';
 const CSP =
-  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com";
+  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com https://*.hcaptcha.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com";
 const PREVIEW_HEADERS = `/*\n  X-Robots-Tag: noindex\n  Content-Security-Policy: ${CSP}\n`;
 const PRODUCTION_ROBOTS =
   'User-agent: *\nAllow: /\nSitemap: https://jun-portfolio.example.workers.dev/sitemap-index.xml\n';

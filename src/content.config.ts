@@ -4,6 +4,7 @@ import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import {
   awardSchema,
+  beatMapSchema,
   contactSchema,
   filmCopySchema,
   privacySchema,
@@ -29,6 +30,7 @@ const yamlIn = (name: string) =>
 // The schema factories are wrapped so their image type is inferred from
 // Astro's `image()` helper (typed `ImageMetadata` in components, Story 1.6).
 export const collections = {
+  'beat-map': defineCollection({ loader: yamlIn('beat-map'), schema: beatMapSchema }),
   projects: defineCollection({ loader: yamlIn('projects'), schema: ({ image }) => projectSchema({ image }) }),
   awards: defineCollection({ loader: yamlIn('awards'), schema: ({ image }) => awardSchema({ image }) }),
   testimonials: defineCollection({ loader: yamlIn('testimonials'), schema: ({ image }) => testimonialSchema({ image }) }),
