@@ -8,6 +8,17 @@ const timeline = buildTimeline(
 )!;
 
 describe('film store', () => {
+  it('toggles captions in memory without changing progress or publishing a progress transition', () => {
+    const store = createFilmStore(timeline);
+    store.setProgress(0.4, 'scroll');
+    const transitions: unknown[] = [];
+    store.subscribeProgress(value => transitions.push(value));
+    expect(store.getSnapshot().cc).toBe(false);
+    store.setCc(true);
+    expect(store.getSnapshot()).toMatchObject({ cc: true, progress: 0.4, cause: 'scroll' });
+    expect(transitions).toEqual([]);
+    expect(createFilmStore(timeline).getSnapshot().cc).toBe(false);
+  });
   it('records a boot at zero after earlier progress', () => {
     const store = createFilmStore(timeline);
     store.setProgress(0.75, 'scroll');
@@ -26,7 +37,7 @@ describe('film store', () => {
     store.setMotion('full');
 
     expect(snapshots).toHaveLength(4);
-    expect(store.getSnapshot()).toEqual({ progress: 0.25, cause: 'scroll', aspect: 16 / 9, tier: 'placeholder', motion: 'full' });
+    expect(store.getSnapshot()).toEqual({ progress: 0.25, cause: 'scroll', aspect: 16 / 9, tier: 'placeholder', motion: 'full', cc: false });
     expect(Object.isFrozen(store.getSnapshot())).toBe(true);
   });
 

@@ -4,7 +4,7 @@ import { describePlaceholderFrame } from '../../src/film/systems/sequence.ts';
 it('describes a deterministic local placeholder frame from timeline state', () => {
   expect(describePlaceholderFrame(
     { act: 'I', beat: 'I.1', localT: 0, shot: { id: 'act-one', frameCount: 12, authoringFps: 24 }, frame: 3 },
-    { progress: 0, cause: 'scroll', aspect: 16 / 9, tier: 'placeholder', motion: 'full' },
+    { progress: 0, cause: 'scroll', aspect: 16 / 9, tier: 'placeholder', motion: 'full', cc: false },
     { stageWidth: 320, stageHeight: 180, dpr: 2 },
   )).toEqual(expect.objectContaining({ color: '#18233d', frame: 3, drawableWidth: 640, drawableHeight: 360 }));
 });
@@ -12,7 +12,7 @@ it('describes a deterministic local placeholder frame from timeline state', () =
 it('returns no draw description for invalid geometry', () => {
   expect(describePlaceholderFrame(
     { act: 'I', beat: 'I.1', localT: 0, shot: { id: 'act-one', frameCount: 12, authoringFps: 24 }, frame: 0 },
-    { progress: 0, cause: 'scroll', aspect: 1, tier: 'placeholder', motion: 'full' },
+    { progress: 0, cause: 'scroll', aspect: 1, tier: 'placeholder', motion: 'full', cc: false },
     { stageWidth: 0, stageHeight: 180, dpr: 1 },
   )).toBeNull();
 });

@@ -8,6 +8,7 @@ import {
   contactSchema,
   filmCopySchema,
   filmActsSchema,
+  filmTextSchema,
   privacySchema,
   profileSchema,
   projectSchema,
@@ -46,6 +47,7 @@ export const collections = {
     schema: filmCopySchema,
   }),
   'film-acts': defineCollection({ loader: yamlIn('film'), schema: filmActsSchema }),
+  'film-text': defineCollection({ loader: yamlIn('film-text'), schema: filmTextSchema }),
   // Privacy page copy (Story 1.7): a single entry, `content/privacy/privacy.yaml`
   // (`loadPrivacyContent()` fails the build for zero or several entries).
   privacy: defineCollection({

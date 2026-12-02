@@ -14,6 +14,7 @@ export interface HoldChange {
 }
 
 export interface FilmSnapshot {
+  cc: boolean;
   progress: number;
   cause: FilmCause;
   aspect: number;
@@ -41,6 +42,7 @@ export interface FilmStore {
   setAspect(aspect: number): void;
   setTier(tier: AssetTier): void;
   setMotion(motion: Motion): void;
+  setCc(enabled: boolean): void;
 }
 
 const clamp = (value: number) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
@@ -48,7 +50,7 @@ const isHoldReason = (value: unknown): value is HoldReason =>
   typeof value === 'string' && (HOLD_REASONS as readonly string[]).includes(value);
 
 export function createFilmStore(timeline: Timeline): FilmStore {
-  let snapshot: Readonly<FilmSnapshot> = Object.freeze({ progress: 0, cause: 'resume', aspect: 1, tier: 'placeholder', motion: 'full' });
+  let snapshot: Readonly<FilmSnapshot> = Object.freeze({ progress: 0, cause: 'resume', aspect: 1, tier: 'placeholder', motion: 'full', cc: false });
   let holds: readonly HoldReason[] = Object.freeze([]);
   const listeners = new Set<(next: Readonly<FilmSnapshot>) => void>();
   const progressListeners = new Set<(transition: ProgressTransition) => void>();
@@ -113,5 +115,6 @@ export function createFilmStore(timeline: Timeline): FilmStore {
     setAspect: aspect => update({ ...snapshot, aspect: Number.isFinite(aspect) && aspect > 0 ? aspect : snapshot.aspect }),
     setTier: tier => update({ ...snapshot, tier }),
     setMotion: motion => update({ ...snapshot, motion }),
+    setCc: cc => update({ ...snapshot, cc }),
   };
 }

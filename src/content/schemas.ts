@@ -313,6 +313,15 @@ export const filmCopySchema = z.strictObject({
 
 export type FilmCopy = z.infer<typeof filmCopySchema>;
 
+export const filmTextSchema = z.strictObject({
+  cues: z.array(z.strictObject({
+    key: nonEmptyText,
+    beat: nonEmptyText,
+    kind: z.enum(['scene', 'mirror', 'narration', 'sfx']),
+    text: localized(),
+  })).min(1),
+});
+
 /** Five bilingual act names, ordered to match the generated film map. */
 export const filmActsSchema = z.strictObject({
   acts: z.array(z.strictObject({ id: z.enum(['I', 'II', 'III', 'IV', 'V']), heading: localized() })).length(5),

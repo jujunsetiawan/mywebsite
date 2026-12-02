@@ -1,6 +1,7 @@
 import { wireForm } from './adapters/form.ts';
 import { mountCanvas } from './adapters/canvas.ts';
 import { mountChrome } from './adapters/chrome.ts';
+import { mountCaptions } from './adapters/captions.ts';
 import { mountHolds } from './adapters/holds.ts';
 import { mountKeyboard } from './adapters/keyboard.ts';
 import { mountOverlay } from './adapters/overlay.ts';
@@ -69,6 +70,7 @@ export function mountIsland(root: Document) {
       },
     });
     const chrome = mountChrome(root, timeline, store, scroll);
+    mountCaptions(root, timeline, store);
     mountHolds(root, store, scroll);
     const media = view.matchMedia('(max-width: 320px), (max-height: 480px)');
     const topBar = root.querySelector<HTMLElement>('.film-bar--top');

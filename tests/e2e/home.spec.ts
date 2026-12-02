@@ -161,7 +161,7 @@ for (const lang of ['id', 'en'] as const) {
     await page.locator('[data-entry-start]').click();
     const stage = page.locator('[data-film-stage]');
     const toolbar = page.locator('[data-film-chrome]');
-    for (const key of ['projects', 'awards', 'mute', 'cc', 'fullscreen', 'motion', 'tier', 'language']) {
+    for (const key of ['projects', 'awards', 'mute', 'fullscreen', 'motion', 'tier', 'language']) {
       const control = toolbar.locator(`[data-chrome="${key}"]`);
       await expect(control).toHaveAttribute('aria-disabled', 'true');
       const before = await stage.getAttribute('data-film-progress');

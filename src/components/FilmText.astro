@@ -1,0 +1,11 @@
+---
+import type { Locale } from '../content/schemas.ts';
+import { captionPages } from '../content/caption-pages.ts';
+interface Cue { key: string; beat: string; kind: string; text: Record<Locale, string> }
+interface Props { cues: Cue[]; lang: Locale }
+const { cues, lang } = Astro.props;
+---
+{cues.map(cue => {
+  const caption = cue.kind === 'scene' || cue.kind === 'sfx' ? `[${cue.text[lang]}]` : cue.text[lang];
+  return <p class="visually-hidden film-text" data-i18n={cue.key} data-beat={cue.beat} data-cue-kind={cue.kind}>{captionPages(caption).map(page => <span data-caption-page>{page.map(token => token.word ? <span data-caption-word>{token.text}</span> : token.text)}</span>)}</p>;
+})}

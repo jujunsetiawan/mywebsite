@@ -1,0 +1,65 @@
+cues:
+  - key: film.scene.one
+    beat: I.1
+    kind: scene
+    text: { id: 'Adegan: Hujan di luar jendela.', en: 'Scene: Rain outside the window.' }
+  - key: film.mirror.one
+    beat: I.1
+    kind: mirror
+    text: { id: 'Layar menyala.', en: 'The screen glows.' }
+  - key: film.narration.one
+    beat: I.1
+    kind: narration
+    text: { id: 'Setiap cerita dimulai di sini.', en: 'Every story starts here.' }
+  - key: film.sfx.one
+    beat: I.1
+    kind: sfx
+    text: { id: 'Suara hujan', en: 'Rain falling' }
+  - key: film.scene.two
+    beat: II.1
+    kind: scene
+    text: { id: 'Adegan: Seseorang bekerja sendiri.', en: 'Scene: Someone works alone.' }
+  - key: film.mirror.two
+    beat: II.1
+    kind: mirror
+    text: { id: 'Catatan di meja.', en: 'Notes on the desk.' }
+  - key: film.narration.two
+    beat: II.1
+    kind: narration
+    text: { id: 'Ide mulai terbentuk.', en: 'An idea begins to take shape.' }
+  - key: film.scene.three
+    beat: III.1
+    kind: scene
+    text: { id: 'Adegan: Cahaya layar berkedip.', en: 'Scene: The screen flickers.' }
+  - key: film.mirror.three
+    beat: III.1
+    kind: mirror
+    text: { id: 'Pesan di layar.', en: 'A message on screen.' }
+  - key: film.narration.three
+    beat: III.1
+    kind: narration
+    text: { id: 'Tantangan datang silih berganti.', en: 'Challenges come one after another.' }
+  - key: film.scene.four
+    beat: IV.1
+    kind: scene
+    text: { id: 'Adegan: Fajar mulai menyingsing.', en: 'Scene: Dawn breaks.' }
+  - key: film.mirror.four
+    beat: IV.1
+    kind: mirror
+    text: { id: 'Garis pada halaman.', en: 'Lines on a page.' }
+  - key: film.narration.four
+    beat: IV.1
+    kind: narration
+    text: { id: 'Perlahan, jalan terbuka.', en: 'Slowly, a path opens.' }
+  - key: film.scene.five
+    beat: V.1
+    kind: scene
+    text: { id: 'Adegan: Cahaya pagi memenuhi ruangan.', en: 'Scene: Morning light fills the room.' }
+  - key: film.mirror.five
+    beat: V.1
+    kind: mirror
+    text: { id: 'Jendela terbuka.', en: 'An open window.' }
+  - key: film.narration.five
+    beat: V.1
+    kind: narration
+    text: { id: 'Cerita berikutnya menanti.', en: 'The next story awaits.' }
