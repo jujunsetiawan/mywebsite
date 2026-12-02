@@ -2,7 +2,7 @@ import type { Timeline } from './timeline.ts';
 
 export type FilmCause = 'scroll' | 'resume' | 'seek' | 'boot' | 'clamp';
 export type AssetTier = 'placeholder';
-export type Motion = 'full';
+export type Motion = 'full' | 'reduced';
 
 export const HOLD_REASONS = ['game', 'nameCard', 'hub', 'menu'] as const;
 export type HoldReason = (typeof HOLD_REASONS)[number];

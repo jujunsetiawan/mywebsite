@@ -1,0 +1,164 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import ts from 'typescript';
+
+// Serve the real film modules, exposing the existing store only in this browser fixture.
+async function useFilmFixture(page: Page, monitorLoop = false) {
+  await page.route('**/_astro/index.astro*js', route => route.fulfill({ contentType: 'text/javascript', body: `
+    import { mountIsland } from '/__film/island.ts';
+    const stage = document.querySelector('[data-film-stage]');
+    if (${monitorLoop}) {
+      const manifest = JSON.parse(stage.dataset.manifest);
+      manifest.shots.find(shot => shot.id === 'act-three').ambient = { id: 'test-grain', frameCount: 8, fps: 6, breathAmplitude: 0.04, breathFrequency: 0.3 };
+      stage.dataset.manifest = JSON.stringify(manifest);
+    }
+    mountIsland(document);
+  ` }));
+  await page.route('**/__film/**/*.ts', async route => {
+    const relative = new URL(route.request().url()).pathname.slice('/__film/'.length);
+    let source = await readFile(resolve('src/film', relative), 'utf8');
+    if (relative === 'island.ts') {
+      const needle = 'const store = createFilmStore(timeline);';
+      if (!source.includes(needle)) throw new Error('Film store fixture injection point missing');
+      source = source.replace(needle, `${needle}\n    (window as any).__filmTestStore = store;`);
+    }
+    const body = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+    await route.fulfill({ contentType: 'text/javascript', body });
+  });
+}
+
+test('reduced motion stays still at rest and while scrolling', async ({ page }) => {
+  await useFilmFixture(page);
+  await page.goto('/en/');
+  await page.locator('[data-entry-start]').click();
+  const stage = page.locator('[data-film-stage]');
+  const canvas = stage.locator('canvas');
+  await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).not.toBe('');
+  await page.evaluate(() => (window as any).__filmTestStore.setMotion('reduced'));
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+  await expect(canvas).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+  await page.waitForTimeout(100);
+  const still = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  await page.waitForTimeout(300);
+  expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(still);
+  for (const progress of [0.02, 0.04, 0.06]) {
+    await page.evaluate(value => {
+      const spacer = document.querySelector<HTMLElement>('[data-film-spacer]')!;
+      window.scrollTo(0, scrollY + spacer.getBoundingClientRect().top + (spacer.offsetHeight - innerHeight) * value);
+    }, progress);
+    await expect.poll(async () => Number(await stage.getAttribute('data-film-progress'))).toBeGreaterThan(progress - 0.005);
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(canvas).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(still);
+  }
+});
+
+test('idle grain changes without changing film progress', async ({ page }) => {
+  await page.goto('/en/');
+  await page.locator('[data-entry-start]').click();
+  const stage = page.locator('[data-film-stage]');
+  const canvas = stage.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const progress = await stage.getAttribute('data-film-progress');
+  const first = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+  await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())).not.toBe(first);
+  await expect(stage).toHaveAttribute('data-film-progress', progress!);
+});
+
+test('hidden documents stop queued canvas paints and resume when visible', async ({ page }) => {
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    Object.assign(window, { setTestHidden: (value: boolean) => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); } });
+    const original = CanvasRenderingContext2D.prototype.fillRect;
+    Object.assign(window, { paintCount: 0 });
+    CanvasRenderingContext2D.prototype.fillRect = function (...args) {
+      (window as unknown as { paintCount: number }).paintCount++;
+      original.apply(this, args);
+    };
+  });
+  await page.goto('/en/');
+  await page.locator('[data-entry-start]').click();
+  const count = () => page.evaluate(() => (window as unknown as { paintCount: number }).paintCount);
+  await expect.poll(count).toBeGreaterThan(0);
+  await page.evaluate(() => (window as unknown as { setTestHidden(value: boolean): void }).setTestHidden(true));
+  const paused = await count();
+  await page.waitForTimeout(300);
+  expect(await count()).toBe(paused);
+  await page.evaluate(() => (window as unknown as { setTestHidden(value: boolean): void }).setTestHidden(false));
+  await expect.poll(count).toBeGreaterThan(paused);
+});
+
+test('overlapping hidden and off-viewport pauses resume only after both clear', async ({ page }) => {
+  await page.addInitScript(() => {
+    let hidden = false;
+    let now = 0;
+    Object.defineProperty(performance, 'now', { configurable: true, value: () => now });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    Object.assign(window, { setTestHidden: (value: boolean) => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); }, setFilmNow: (value: number) => { now = value; }, paintCount: 0 });
+    const original = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (...args) {
+      (window as any).paintCount++;
+      original.apply(this, args);
+    };
+  });
+  await page.goto('/en/');
+  await page.locator('[data-entry-start]').click();
+  const stage = page.locator('[data-film-stage]');
+  const canvas = stage.locator('canvas');
+  const count = () => page.evaluate(() => (window as any).paintCount as number);
+  await expect.poll(count).toBeGreaterThan(0);
+  await page.evaluate(() => (window as any).setFilmNow(1000));
+  await expect.poll(() => canvas.evaluate(el => getComputedStyle(el).transform)).not.toBe('matrix(1, 0, 0, 1, 0, 0)');
+  await stage.evaluate(el => { (el as HTMLElement).style.transform = 'translateY(-10000px)'; });
+  await page.waitForTimeout(250);
+  const offscreen = await count();
+  await page.waitForTimeout(150);
+  expect(await count()).toBe(offscreen);
+  await page.evaluate(() => (window as any).setTestHidden(true));
+  const paused = await count();
+  const scale = await canvas.evaluate(el => getComputedStyle(el).transform);
+  await page.evaluate(() => (window as any).setFilmNow(5000));
+  await page.waitForTimeout(300);
+  expect(await count()).toBe(paused);
+  await page.evaluate(() => (window as any).setTestHidden(false));
+  await page.waitForTimeout(250);
+  expect(await count()).toBe(paused);
+  await stage.evaluate(el => { (el as HTMLElement).style.transform = ''; });
+  await expect.poll(count).toBeGreaterThan(paused);
+  const resumed = await canvas.evaluate(el => getComputedStyle(el).transform);
+  expect(resumed).toBe(scale);
+});
+
+test('monitor and canvas commit the same active breath on every animation frame', async ({ page }) => {
+  await useFilmFixture(page, true);
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame;
+    (window as any).breathSamples = [];
+    window.requestAnimationFrame = callback => raf.call(window, time => {
+      callback(time);
+      const stage = document.querySelector<HTMLElement>('[data-film-stage]');
+      const canvas = stage?.querySelector('canvas');
+      const monitor = stage?.querySelector<HTMLElement>('.terminal-screen');
+      if (!stage || !canvas || !monitor || monitor.hidden) return;
+      const scale = new DOMMatrixReadOnly(getComputedStyle(canvas).transform).a;
+      const p = new DOMPoint(0, 0).matrixTransform(new DOMMatrixReadOnly(getComputedStyle(monitor).transform));
+      const fit = Math.min(stage.clientWidth / 16, stage.clientHeight / 9);
+      const x = (stage.clientWidth - 16 * fit) / 2 + 0.25 * 16 * fit;
+      const y = (stage.clientHeight - 9 * fit) / 2 + 0.25 * 9 * fit;
+      const expectedX = stage.clientWidth / 2 + (x - stage.clientWidth / 2) * scale;
+      const expectedY = stage.clientHeight / 2 + (y - stage.clientHeight / 2) * scale;
+      (window as any).breathSamples.push({ scale, error: Math.hypot(p.x / p.w - expectedX, p.y / p.w - expectedY) });
+    });
+  });
+  await page.goto('/en/');
+  await page.locator('[data-entry-start]').click();
+  await page.locator('[data-film-stage]').evaluate(el => el.dispatchEvent(new CustomEvent('filmseek', { detail: 'III.1' })));
+  await expect(page.locator('.terminal-screen')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).breathSamples.length)).toBeGreaterThan(12);
+  const samples = await page.evaluate(() => (window as any).breathSamples as { scale: number; error: number }[]);
+  expect(Math.max(...samples.map(sample => sample.scale)) - Math.min(...samples.map(sample => sample.scale))).toBeGreaterThan(0.001);
+  expect(Math.max(...samples.map(sample => sample.error))).toBeLessThan(0.1);
+});

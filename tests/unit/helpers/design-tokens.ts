@@ -123,14 +123,14 @@ const PURE_WHITE_TEXT = /(?<![\w-])color\s*:[^;}]*?(#fff\b|#ffffff\b|\bwhite\b)/
 export const FOCUS_HALO = '0 0 0 4px #000';
 
 /**
- * The single documented non-token colour (Story 1.6): the printed-paper tone
+ * A documented non-token colour (Story 1.6): the printed-paper tone
  * from the DESIGN.md set-dressing prose, used behind the sample PRD and API
  * contract blocks with ink.on-light text (contrast-tested).
  */
 export const PAPER_HEX = '#D8D0C0';
 
-/** Hex literals allowed in stylesheets outside tokens.css: the focus halo black and the paper tone. */
-const ALLOWED_HEX = new Set(['#000', PAPER_HEX.toLowerCase()]);
+/** Documented component colours plus the focus halo black. */
+const ALLOWED_HEX = new Set(['#000', PAPER_HEX.toLowerCase(), '#160b0b']);
 const ZERO_RADII = new Set(['0', '0px', 'var(--radius-none)', 'var(--radius-card)', 'var(--radius-pill)']);
 
 /** Style-rule violations as `file:line — message`. */

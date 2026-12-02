@@ -14,6 +14,7 @@ interface Props {
   lang: Locale;
   /** Language-less route path of the current page ('' for home). */
   path: string;
+  film?: boolean;
 }
 
 const { lang, path } = Astro.props;
@@ -29,7 +30,7 @@ const links = await Promise.all(
 );
 ---
 
-<nav class="lang-switch" aria-label={label}>
+<nav class="lang-switch" aria-label={label} data-i18n-attr={Astro.props.film ? 'aria-label:chrome.lang-switch-label' : undefined}>
   {
     links.map((link) => (
       <a

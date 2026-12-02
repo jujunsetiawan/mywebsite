@@ -31,6 +31,7 @@ interface Props {
   noindex?: boolean;
   /** dist-relative Open Graph image (Story 1.10); defaults to the site image of `lang`. */
   ogImage?: string;
+  film?: boolean;
 }
 
 const { lang, title, description, jsonLd, path, noindex, ogImage } = Astro.props;
@@ -41,12 +42,12 @@ const privacyLabel = await t('chrome.privacy', lang);
 const privacyHref = localePath(lang, PRIVACY_PATH);
 ---
 
-<BaseLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path={path} noindex={noindex} ogImage={ogImage}>
-  <a class="skip-link t-ui-caps" href="#main">{skipToContent}</a>
-  <StaticChrome lang={lang} features={features}>
+<BaseLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path={path} noindex={noindex} ogImage={ogImage} film={Astro.props.film}>
+  <a class="skip-link t-ui-caps" href="#main" data-i18n={Astro.props.film ? 'chrome.skip-to-content' : undefined}>{skipToContent}</a>
+  <StaticChrome lang={lang} features={features} film={Astro.props.film}>
     {
       path !== undefined ? (
-        <LangSwitch slot="lang-switch" lang={lang} path={path} />
+        <LangSwitch slot="lang-switch" lang={lang} path={path} film={Astro.props.film} />
       ) : (
         <slot name="lang-switch" slot="lang-switch" />
       )
@@ -55,7 +56,7 @@ const privacyHref = localePath(lang, PRIVACY_PATH);
   <main id="main" class="panel t-body" tabindex="-1">
     <slot />
   </main>
-  <footer class="bar bar--bottom t-ui-caps" aria-label={footerLabel}>
-    <a class="chrome-link" href={privacyHref} aria-current={path === PRIVACY_PATH ? 'page' : undefined} data-chrome="privacy">{privacyLabel}</a>
+  <footer class="bar bar--bottom t-ui-caps" aria-label={footerLabel} data-i18n-attr={Astro.props.film ? 'aria-label:chrome.footer-label' : undefined}>
+    <a class="chrome-link" href={privacyHref} aria-current={path === PRIVACY_PATH ? 'page' : undefined} data-chrome="privacy" data-i18n={Astro.props.film ? 'chrome.privacy' : undefined} data-i18n-attr={Astro.props.film ? 'href:route.privacy' : undefined}>{privacyLabel}</a>
   </footer>
 </BaseLayout>

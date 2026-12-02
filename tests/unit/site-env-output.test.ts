@@ -15,7 +15,7 @@ const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'site-env-'));
 
 const BEACON_SRC = 'https://static.cloudflareinsights.com/beacon.min.js';
 const CSP =
-  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com https://*.hcaptcha.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com";
+  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com https://*.hcaptcha.com https://api.web3forms.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com";
 const PREVIEW_HEADERS = `/*\n  X-Robots-Tag: noindex\n  Content-Security-Policy: ${CSP}\n`;
 const PRODUCTION_ROBOTS =
   'User-agent: *\nAllow: /\nSitemap: https://jun-portfolio.example.workers.dev/sitemap-index.xml\n';
@@ -133,7 +133,7 @@ describe('astro build per SITE_ENV', () => {
     const origin = JSON.parse(readFileSync(path.join(repoRoot, 'config/site.preview.json'), 'utf8')).productionOrigin;
     for (const lang of ['id', 'en']) {
       const html = read(`${lang}/index.html`);
-      expect(html).toContain(`<link rel="canonical" href="${origin}/${lang}/">`);
+      expect(html).toContain(`<link rel="canonical" href="${origin}/${lang}/"`);
       expect(html).toContain(`<link rel="alternate" hreflang="id" href="${origin}/id/">`);
       expect(html).toContain(`<link rel="alternate" hreflang="en" href="${origin}/en/">`);
       expect(html).toContain(`<link rel="alternate" hreflang="x-default" href="${origin}/id/">`);
@@ -175,17 +175,17 @@ describe('astro build per SITE_ENV', () => {
     expect(htmlFiles.length).toBeGreaterThanOrEqual(15);
     for (const file of htmlFiles) {
       const html = read(file);
-      const titles = [...html.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]!);
+      const titles = [...html.matchAll(/<title\b[^>]*>([^<]*)<\/title>/g)].map((m) => m[1]!);
       expect(titles, file).toHaveLength(1);
       expect(titles[0], file).toContain('Jujun Setiawan');
       // Story 1.9: every page has exactly one non-empty meta description.
-      const descriptions = [...html.matchAll(/<meta name="description" content="([^"]*)">/g)].map((m) => m[1]!);
+      const descriptions = [...html.matchAll(/<meta name="description" content="([^"]*)"[^>]*>/g)].map((m) => m[1]!);
       expect(descriptions, file).toHaveLength(1);
       expect(descriptions[0]!.trim(), file).not.toBe('');
     }
     for (const lang of ['id', 'en']) {
       const html = read(`${lang}/index.html`);
-      expect(html).toContain('<title>Jujun Setiawan</title>');
+      expect(html).toMatch(/<title\b[^>]*>Jujun Setiawan<\/title>/);
       const h1s = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => m[1]!);
       expect(h1s, lang).toHaveLength(1);
       expect(h1s[0]).toContain('Jujun Setiawan');

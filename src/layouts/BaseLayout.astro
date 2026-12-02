@@ -29,6 +29,7 @@ interface Props {
    * defaults to the site image of the page language.
    */
   ogImage?: string | undefined;
+  film?: boolean;
 }
 
 const { lang, title, description, jsonLd, path } = Astro.props;
@@ -53,24 +54,24 @@ const siteName = await t('page.home.title', lang);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {noindex && <meta name="robots" content="noindex" />}
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    {canonicalHref !== null && <link rel="canonical" href={canonicalHref} />}
+    <title data-i18n={Astro.props.film ? 'page.home.title' : undefined}>{title}</title>
+    <meta name="description" content={description} data-i18n-attr={Astro.props.film ? 'content:page.home.description' : undefined} />
+    {canonicalHref !== null && <link rel="canonical" href={canonicalHref} data-i18n-attr={Astro.props.film ? 'href:seo.canonical' : undefined} />}
     {alternateLinks.map((alt) => <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />)}
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={siteName} />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:url" content={ogUrl} />
-    <meta property="og:image" content={ogImage} />
+    <meta property="og:site_name" content={siteName} data-i18n-attr={Astro.props.film ? 'content:page.home.title' : undefined} />
+    <meta property="og:title" content={title} data-i18n-attr={Astro.props.film ? 'content:page.home.title' : undefined} />
+    <meta property="og:description" content={description} data-i18n-attr={Astro.props.film ? 'content:page.home.description' : undefined} />
+    <meta property="og:url" content={ogUrl} data-i18n-attr={Astro.props.film ? 'content:seo.canonical' : undefined} />
+    <meta property="og:image" content={ogImage} data-i18n-attr={Astro.props.film ? 'content:seo.image' : undefined} />
     <meta property="og:image:width" content={String(OG_WIDTH)} />
     <meta property="og:image:height" content={String(OG_HEIGHT)} />
-    <meta property="og:image:alt" content={title} />
-    <meta property="og:locale" content={OG_LOCALES[lang]} />
-    <meta property="og:locale:alternate" content={OG_LOCALES[otherLocale(lang)]} />
+    <meta property="og:image:alt" content={title} data-i18n-attr={Astro.props.film ? 'content:page.home.title' : undefined} />
+    <meta property="og:locale" content={OG_LOCALES[lang]} data-i18n-attr={Astro.props.film ? 'content:seo.locale' : undefined} />
+    <meta property="og:locale:alternate" content={OG_LOCALES[otherLocale(lang)]} data-i18n-attr={Astro.props.film ? 'content:seo.locale-alternate' : undefined} />
     <meta name="twitter:card" content="summary_large_image" />
     {/* A non-executed data block: CSP `script-src` does not apply to it. */}
-    {jsonLd !== undefined && <script is:inline type="application/ld+json" set:html={jsonLd} />}
+    {jsonLd !== undefined && <script is:inline type="application/ld+json" data-i18n={Astro.props.film ? 'seo.jsonld' : undefined} set:html={jsonLd} />}
     {
       token !== null && (
         <script

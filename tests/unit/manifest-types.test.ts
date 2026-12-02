@@ -37,3 +37,14 @@ it.each([{ frameCount: 0 }, { frameCount: 1.5 }, { authoringFps: -1 }, { authori
   'rejects bad shot metadata %j', edit => {
     expect(isManifest({ ...manifest, shots: [{ ...manifest.shots[0], ...edit }] })).toBe(false);
   });
+
+it('ships a valid declared non-flashing ambient loop', () => {
+  const loops = manifest.shots.flatMap(shot => 'ambient' in shot ? [shot.ambient] : []);
+  expect(loops.length).toBeGreaterThan(0);
+  expect(loops.every(loop => loop && (!('flashCapable' in loop) || !loop.flashCapable))).toBe(true);
+  const ambient = { id: 'grain', frameCount: 4, fps: 8, breathAmplitude: 0.01, breathFrequency: 0.2 };
+  expect(isManifest({ ...manifest, shots: [{ ...manifest.shots[0], ambient }] })).toBe(true);
+  for (const edit of [{ fps: 0 }, { frameCount: 0 }, { breathAmplitude: Infinity }, { breathFrequency: -1 }, { flashCapable: 'yes' }]) {
+    expect(isManifest({ ...manifest, shots: [{ ...manifest.shots[0], ambient: { ...ambient, ...edit } }] })).toBe(false);
+  }
+});

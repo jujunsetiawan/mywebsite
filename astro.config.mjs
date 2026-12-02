@@ -4,6 +4,7 @@ import sitemap from '@astrojs/sitemap';
 import { loadSiteConfig } from './config/load.ts';
 import ogImages from './src/integrations/og-images.ts';
 import siteEnv from './src/integrations/site-env.ts';
+import filmCopyParity from './src/integrations/film-copy-parity.ts';
 import { SITEMAP_I18N, sitemapFilter } from './src/seo/sitemap.ts';
 
 const siteConfig = loadSiteConfig();
@@ -19,7 +20,7 @@ export default defineConfig({
     format: 'directory',
     inlineStylesheets: 'never',
   },
-  integrations: [siteEnv(siteConfig), sitemap({ i18n: SITEMAP_I18N, filter: sitemapFilter }), ogImages()],
+  integrations: [siteEnv(siteConfig), sitemap({ i18n: SITEMAP_I18N, filter: sitemapFilter }), ogImages(), filmCopyParity()],
   vite: {
     build: {
       assetsInlineLimit: 0,

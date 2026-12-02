@@ -20,31 +20,34 @@ const labels = {
 };
 ---
 <div role="banner" class="film-bar film-bar--top" data-film-chrome hidden>
-  <button type="button" class="film-control film-menu-trigger" data-hold-trigger="menu" aria-controls="film-menu" aria-expanded="false">{await t('film.menu', lang)}</button>
-  <nav class="film-scroll-controls" aria-label={await t('film.controls', lang)}>
-    <a class="film-control" href={`/${lang}/`} data-chrome="credit">{await t('chrome.credit', lang)}</a>
-    <a class="film-control" href="#film-ending" data-chrome="skip-story">{await t('chrome.skip-story', lang)}</a>
+  <button type="button" class="film-control film-menu-trigger" data-hold-trigger="menu" aria-controls="film-menu" aria-expanded="false" data-i18n="film.menu">{await t('film.menu', lang)}</button>
+  <nav class="film-scroll-controls" aria-label={await t('film.controls', lang)} data-i18n-attr="aria-label:film.controls">
+    <a class="film-control" href={`/${lang}/`} data-chrome="credit" data-i18n="chrome.credit" data-i18n-attr="href:route.home">{await t('chrome.credit', lang)}</a>
+    <a class="film-control" href="#film-ending" data-chrome="skip-story" data-i18n="chrome.skip-story">{await t('chrome.skip-story', lang)}</a>
     {(['projects', 'awards'] as const).map((key) => (
-      <button class="film-control" type="button" data-chrome={key} aria-disabled="true">{labels[key]}</button>
+      <button class="film-control" type="button" data-chrome={key} aria-disabled="true" data-i18n={`chrome.${key}`}>{labels[key]}</button>
     ))}
-    {contact && <a class="film-control" href="#hubungi" data-chrome="contact"><span class="chrome-pill">{await t('chrome.contact', lang)}</span></a>}
+    {contact && <a class="film-control" href="#hubungi" data-chrome="contact"><span class="chrome-pill" data-i18n="chrome.contact">{await t('chrome.contact', lang)}</span></a>}
   </nav>
 </div>
 <HoldPanel lang={lang} reason="menu" label={await t('film.menu', lang)} />
 <div role="contentinfo" class="film-bar film-bar--bottom" data-film-chrome hidden>
   <div class="film-scroll-controls">
-  <nav class="film-chapters" aria-label={await t('film.chapters', lang)}>
+  <nav class="film-chapters" aria-label={await t('film.chapters', lang)} data-i18n-attr="aria-label:film.chapters">
     {chapters.map((name, index) => (
-      <button class="film-chapter" type="button" data-film-chapter={ids[index]} aria-label={lang === 'id' ? `Babak ${index + 1} dari 5: ${name}` : `Act ${index + 1} of 5: ${name}`} aria-current={index === 0 ? 'true' : undefined}>
-        <span lang="ja" aria-hidden="true">{marks[index]}</span><span class="film-chapter-name">{name}</span>
+      <button class="film-chapter" type="button" data-film-chapter={ids[index]} aria-label={lang === 'id' ? `Babak ${index + 1} dari 5: ${name}` : `Act ${index + 1} of 5: ${name}`} aria-current={index === 0 ? 'true' : undefined} data-i18n-attr={`aria-label:chapter.${index + 1}.label`}>
+        <span lang="ja" aria-hidden="true">{marks[index]}</span><span class="film-chapter-name" data-i18n={['film.chapter-start', 'film.chapter-alone', 'film.chapter-tense', 'film.chapter-success', 'film.chapter-ending'][index]}>{name}</span>
       </button>
     ))}
   </nav>
-  <nav class="film-tools" aria-label={await t('film.controls', lang)}>
-    {(['mute', 'cc', 'fullscreen', 'motion', 'tier', 'language'] as const).map((key) => (
-      <button class="film-control" type="button" data-chrome={key} aria-disabled={key === 'cc' ? undefined : 'true'} aria-pressed={['mute', 'cc', 'fullscreen', 'motion'].includes(key) ? 'false' : undefined}>{labels[key]}</button>
+  <nav class="film-tools" aria-label={await t('film.controls', lang)} data-i18n-attr="aria-label:film.controls">
+    {(['mute', 'cc', 'fullscreen', 'motion', 'tier'] as const).map((key) => (
+      <button class="film-control" type="button" data-chrome={key} aria-disabled={key === 'cc' ? undefined : 'true'} aria-pressed={['mute', 'cc', 'fullscreen', 'motion'].includes(key) ? 'false' : undefined} data-i18n={`film.${key}`}>{labels[key]}</button>
     ))}
-    <a class="film-control" href={`/${lang}/privasi/`} data-chrome="privacy">{await t('chrome.privacy', lang)}</a>
+    <span class="film-language" role="group" aria-label={labels.language} data-i18n-attr="aria-label:film.language">
+      {(['id', 'en'] as const).map(target => <button type="button" class="film-control film-language-button" data-film-language={target} aria-pressed={target === lang}>{target.toUpperCase()}</button>)}
+    </span>
+    <a class="film-control" href={`/${lang}/privasi/`} data-chrome="privacy" data-i18n="chrome.privacy" data-i18n-attr="href:route.privacy">{await t('chrome.privacy', lang)}</a>
   </nav>
   </div>
 </div>

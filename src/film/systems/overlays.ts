@@ -1,6 +1,12 @@
 import type { FilmSnapshot } from '../core/store.ts';
 import type { Timeline } from '../core/timeline.ts';
 import type { FrameSystem } from './frame.ts';
+import type { MonitorFrames, Quad } from '../core/manifest-types.ts';
+import type { TimelineFrame } from '../core/timeline.ts';
+
+export function selectMonitorQuad(frame: TimelineFrame, data: MonitorFrames | undefined): Quad | null {
+  return frame.shot.monitorFrames && data ? data.frames[frame.frame] ?? null : null;
+}
 
 export interface PlaceholderOverlay { counter: string; tint: string; opacity: number }
 

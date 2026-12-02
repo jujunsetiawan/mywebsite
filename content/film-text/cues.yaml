@@ -34,7 +34,7 @@ cues:
   - key: film.mirror.three
     beat: III.1
     kind: mirror
-    text: { id: 'Pesan di layar.', en: 'A message on screen.' }
+    text: { id: '# insiden: Kami sedang menyelidiki masalah ini.', en: '# incident: We are investigating the issue.' }
   - key: film.narration.three
     beat: III.1
     kind: narration

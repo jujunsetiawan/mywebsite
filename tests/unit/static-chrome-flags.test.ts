@@ -74,8 +74,8 @@ describe('static chrome feature flags', () => {
     // CSP `style-src 'self'`: no inline <style> and no style attributes.
     for (const html of [id, en]) expect(html).not.toMatch(/<style|\sstyle=/);
     // ID/EN switch (Story 1.4): plain links, current language marked, names in their own language.
-    expect(id).toContain('<nav class="lang-switch" aria-label="Bahasa">');
-    expect(en).toContain('<nav class="lang-switch" aria-label="Language">');
+    expect(id).toContain('<nav class="lang-switch" aria-label="Bahasa"');
+    expect(en).toContain('<nav class="lang-switch" aria-label="Language"');
     for (const html of [id, en]) {
       // No aria-label: name = visible code + visually hidden own-language name (WCAG 2.5.3).
       expect(html).not.toMatch(/<a [^>]*data-chrome="lang-[^>]*aria-label|<a [^>]*aria-label[^>]*data-chrome="lang-/);
@@ -123,13 +123,13 @@ describe('static chrome feature flags', () => {
     for (const key of FLAGGED) expect(chromeItem(id, key), key).toBe(true);
     expect(id).toContain('>Lewati Cerita<');
     expect(id).toContain('>Penghargaan<');
-    expect(id).toMatch(/class="chrome-pill">Hubungi</);
+    expect(id).toMatch(/class="chrome-pill"[^>]*>Hubungi</);
     for (const target of ['#hub', '#penghargaan', '#hubungi']) expect(id).toContain(`href="/id/${target}"`);
     const en = read('en/index.html');
     for (const target of ['#hub', '#penghargaan', '#hubungi']) expect(en).toContain(`href="/en/${target}"`);
     expect(en).toContain('>Skip Story<');
     expect(en).toContain('>Awards<');
-    expect(en).toMatch(/class="chrome-pill">Contact</);
+    expect(en).toMatch(/class="chrome-pill"[^>]*>Contact</);
     for (const html of [id, en]) {
       expect(html).toContain('data-entry-contact');
       expect(html).toContain('id="contact-form"');

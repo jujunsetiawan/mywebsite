@@ -112,6 +112,8 @@ function clearContentStore(): void {
 export interface AstroBuildOptions {
   /** Start from an empty content store and leave none behind (needed with CONTENT_DIR). */
   freshContentStore?: boolean;
+  /** Use a fixture config while retaining the real project root. */
+  configPath?: string;
 }
 
 /** `astro build --outDir <outDir>` of the repo root with extra env; returns the spawn result and combined output. */
@@ -123,7 +125,7 @@ export function astroBuild(
   return withBuildLock(() => {
     if (options.freshContentStore) clearContentStore();
     try {
-      const run = spawnSync(process.execPath, [astroBin, 'build', '--outDir', outDir], {
+      const run = spawnSync(process.execPath, [astroBin, 'build', '--outDir', outDir, ...(options.configPath ? ['--config', path.relative(repoRoot, options.configPath)] : [])], {
         cwd: repoRoot,
         encoding: 'utf8',
         env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', ...env },

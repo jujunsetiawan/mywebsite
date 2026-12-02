@@ -154,7 +154,10 @@ test('film Hubungi reaches the offer at 320/390/844/1440 px without overflow', a
     await page.goto('/id/');
     await page.locator('[data-entry-start]').click();
 
-    const chrome = page.locator('.film-bar--top');
+    const trigger = page.locator('[data-hold-trigger="menu"]');
+    const collapsed = await trigger.isVisible();
+    if (collapsed) await trigger.click();
+    const chrome = page.locator(collapsed ? '[data-hold-panel="menu"]' : '.film-bar--top');
     await expect(chrome.locator('[data-chrome="skip-story"]')).toBeAttached();
     await expect(chrome.locator('[data-chrome="awards"]')).toHaveAttribute('aria-disabled', 'true');
 

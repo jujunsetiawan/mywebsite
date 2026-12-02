@@ -2,7 +2,7 @@ import { getCollection } from 'astro:content';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { deriveRanges } from '../film/core/beat-map.ts';
-import { isManifest } from '../film/core/manifest-types.ts';
+import { isManifest, isMonitorFrames } from '../film/core/manifest-types.ts';
 
 export async function loadFilmContent() {
   const entries = await getCollection('beat-map');
@@ -39,6 +39,12 @@ export async function loadFilmContent() {
   // Unknown versions reach the client unchanged so its version guard can refuse them.
   if (typeof manifest === 'object' && manifest !== null && 'schemaVersion' in manifest && manifest.schemaVersion === 1) {
     if (!isManifest(manifest)) throw new Error('Invalid asset-manifest v1');
+    for (const shot of manifest.shots) {
+      if (shot.monitorFrames) {
+        const frames: unknown = JSON.parse(readFileSync(path.resolve('public', `.${shot.monitorFrames}`), 'utf8'));
+        if (!isMonitorFrames(frames, shot.frameCount)) throw new Error(`Invalid monitor frames for ${shot.id}`);
+      }
+    }
     const shots = new Set(manifest.shots.map(shot => shot.id));
     for (const beat of map.beats) {
       for (const id of beat.shotIds) {

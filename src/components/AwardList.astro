@@ -23,12 +23,12 @@ const newTab = await t('page.home.verify-new-tab', lang);
     <ul class="content-list">
       {awards.map(({ id, data }) => (
         <li class="content-list-item" data-award={id}>
-          <p class="content-list-title t-subtitle-serif" id={`award-${id}`}>
+          <p class="content-list-title t-subtitle-serif" id={`award-${id}`} data-i18n={`award.${id}.title`}>
             {data.title[lang]}
           </p>
           <p class="content-list-meta t-ui-caps">
             <span>{data.issuer}</span>
-            <time datetime={data.date}>{formatDate(data.date, lang)}</time>
+            <time datetime={data.date} data-i18n={`award.${id}.date`}>{formatDate(data.date, lang)}</time>
           </p>
           <a
             class="content-list-action t-ui-caps"
@@ -37,7 +37,7 @@ const newTab = await t('page.home.verify-new-tab', lang);
             rel="noopener"
             aria-describedby={`award-${id}`}
           >
-            {verify}<span class="visually-hidden"> {newTab}</span>
+            <span data-i18n="page.home.verify">{verify}</span>{' '}<span class="visually-hidden" data-i18n="page.home.verify-new-tab">{newTab}</span>
           </a>
         </li>
       ))}

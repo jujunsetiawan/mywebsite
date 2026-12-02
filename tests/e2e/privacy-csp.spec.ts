@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 
 const CSP =
-  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com https://*.hcaptcha.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com";
+  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com https://*.hcaptcha.com https://api.web3forms.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com";
 
 for (const lang of ['id', 'en'] as const) {
   test(`/${lang}/ sets no cookies, sends the CSP and triggers no CSP violations`, async ({ page }) => {

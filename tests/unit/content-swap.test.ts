@@ -51,6 +51,24 @@ function build(name: string, contentDir: string) {
 }
 
 describe('content swap', () => {
+  it('rejects invalid authored monitor frame data during a real build', () => {
+    const name = `invalid-monitor-${process.pid}-${Date.now()}`;
+    const frameFile = path.join(repoRoot, 'public/film-frames', `${name}.json`);
+    const dir = contentCopy(name, root => {
+      const file = path.join(root, 'asset-manifest.json');
+      const manifest = JSON.parse(readFileSync(file, 'utf8'));
+      manifest.shots.find((shot: { id: string }) => shot.id === 'act-three').monitorFrames = `/film-frames/${name}.json`;
+      writeFileSync(file, JSON.stringify(manifest));
+    });
+    writeFileSync(frameFile, JSON.stringify({ frames: Array.from({ length: 3 }, () => [[0, 0], [0, 0], [0, 0], [0, 0]]) }), { flag: 'wx' });
+    try {
+      const { run, output } = build(name, dir);
+      expect(run.status, output).not.toBe(0);
+      expect(output).toContain('Invalid monitor frames for act-three');
+    } finally {
+      rmSync(frameFile, { force: true });
+    }
+  }, 180_000);
   it.each(['missing-id', 'blank-en', 'duplicate-key', 'invalid-beat', 'scene-prefix'])('rejects invalid film text at build: %s', (scenario) => {
     const dir = contentCopy(`film-${scenario}`, root => {
       const file = path.join(root, 'film-text/cues.yaml');
@@ -211,8 +229,8 @@ describe('content swap', () => {
 
     const id = read('id/index.html');
     const en = read('en/index.html');
-    expect(id).toMatch(/href="\/id\/proyek\/dashboard-operasional\/"><span[^>]*>Pusat Kendali Gudang<\/span>/);
-    expect(en).toMatch(/href="\/en\/proyek\/dashboard-operasional\/"><span[^>]*>Warehouse Control Room<\/span>/);
+    expect(id).toMatch(/href="\/id\/proyek\/dashboard-operasional\/"[^>]*><span[^>]*>Pusat Kendali Gudang<\/span>/);
+    expect(en).toMatch(/href="\/en\/proyek\/dashboard-operasional\/"[^>]*><span[^>]*>Warehouse Control Room<\/span>/);
     for (const html of [id, en]) expect(html).not.toMatch(/Dashboard Operasional|Operations Dashboard/);
     // The untouched entries still render.
     expect(id).toContain('Sistem Order Distribusi');

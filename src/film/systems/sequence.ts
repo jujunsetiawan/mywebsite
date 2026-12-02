@@ -2,6 +2,7 @@ import type { FilmSnapshot } from '../core/store.ts';
 import type { TimelineFrame } from '../core/timeline.ts';
 import { resolveViewport } from '../core/viewport.ts';
 import type { FrameSystem, StageGeometry } from './frame.ts';
+import { describeAmbient } from './ambient.ts';
 export type { StageGeometry } from './frame.ts';
 
 export interface PlaceholderDraw {
@@ -9,6 +10,7 @@ export interface PlaceholderDraw {
   frame: number;
   drawableWidth: number;
   drawableHeight: number;
+  ambient?: ReturnType<typeof describeAmbient>;
 }
 
 const COLORS: Record<string, string> = {
@@ -41,5 +43,8 @@ export function describePlaceholderFrame(
   }
 }
 
-export const describeSequenceFrame: FrameSystem<PlaceholderDraw | null> = ({ timeline, state, geometry }) =>
-  describePlaceholderFrame(timeline.resolve(state.progress), state, geometry);
+export const describeSequenceFrame: FrameSystem<PlaceholderDraw | null> = ({ timeline, state, geometry, time }) => {
+  const frame = timeline.resolve(state.progress);
+  const draw = describePlaceholderFrame(frame, state, geometry);
+  return draw ? { ...draw, ambient: describeAmbient(frame.shot, time, state.motion) } : null;
+};

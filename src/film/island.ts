@@ -6,19 +6,26 @@ import { mountHolds } from './adapters/holds.ts';
 import { mountKeyboard } from './adapters/keyboard.ts';
 import { mountOverlay } from './adapters/overlay.ts';
 import { mountScrollAdapter } from './adapters/scroll.ts';
+import { mountFilmLifecycle } from './adapters/lifecycle.ts';
+import { mountFilmLanguage } from './adapters/i18n.ts';
+import type { FilmCopy } from './adapters/language-switch.ts';
 import { publishTransitions } from './adapters/transitions.ts';
 import { isBeatMap, totalWeight, type BeatMap } from './core/beat-map.ts';
 import { resolveCapability } from './core/capability.ts';
-import { isManifest } from './core/manifest-types.ts';
+import { isManifest, isMonitorFrames, type MonitorFrames } from './core/manifest-types.ts';
 import { createFilmStore } from './core/store.ts';
+import { createFilmClock } from './core/clock.ts';
 import { buildTimeline } from './core/timeline.ts';
 import { describeSequenceFrame } from './systems/sequence.ts';
-import { describeOverlayFrame } from './systems/overlays.ts';
+import { describeOverlayFrame, selectMonitorQuad } from './systems/overlays.ts';
 import { describeTransitions } from './systems/crossings.ts';
+import { breatheQuad, describeAmbient } from './systems/ambient.ts';
 
 export function mountIsland(root: Document) {
+  let copy: FilmCopy = {};
+  try { copy = JSON.parse(root.querySelector('#film-copy')?.textContent ?? '{}') as FilmCopy; } catch { /* leave the static page usable */ }
   const form = root.querySelector<HTMLFormElement>('#contact-form');
-  if (form) wireForm(form, (key) => key);
+  if (form) wireForm(form, (key) => copy[key] ?? key);
 
   const host = root.querySelector<HTMLElement>('[data-film-stage]');
   const spacer = root.querySelector<HTMLElement>('[data-film-spacer]');
@@ -46,18 +53,65 @@ export function mountIsland(root: Document) {
     });
     let canvas: ReturnType<typeof mountCanvas> | null = null;
     let overlay: ReturnType<typeof mountOverlay> | null = null;
+    const clock = createFilmClock(() => view.performance.now());
+    clock.setPaused('visibility', true);
+    let active = false;
+    let animation = 0;
+    const monitorData = new Map<string, MonitorFrames | null>();
+    const pending = new Set<string>();
     const render = (state = store.getSnapshot()) => {
-      const context = { timeline, state, time: 0, geometry: {
+      if (!active) return;
+      const context = { timeline, state, time: clock.now(), geometry: {
         stageWidth: host.clientWidth, stageHeight: host.clientHeight, dpr: view.devicePixelRatio || 1,
       } };
-      canvas?.render(describeSequenceFrame(context));
-      overlay?.render(describeOverlayFrame(context));
+      const frame = timeline.resolve(state.progress);
+      const url = frame.shot.monitorFrames;
+      const quad = url ? selectMonitorQuad(frame, monitorData.get(url) ?? undefined) : null;
+      const breath = describeAmbient(frame.shot, context.time, state.motion)?.breath ?? 0;
+      canvas?.render(describeSequenceFrame(context), () => {
+        overlay?.render(describeOverlayFrame(context));
+        overlay?.renderMonitor(quad ? breatheQuad(quad, breath) : null, context.geometry.dpr);
+      });
+      if (overlay && url && !monitorData.has(url) && !pending.has(url)) {
+        pending.add(url);
+        void view.fetch(url).then(response => {
+          if (!response.ok) throw new Error('Frame data unavailable');
+          return response.json();
+        }).then((data: unknown) => {
+          monitorData.set(url, isMonitorFrames(data, frame.shot.frameCount) ? data : null);
+        }).catch(() => { monitorData.set(url, null); }).finally(() => {
+          pending.delete(url);
+          render();
+        });
+      }
     };
+    const tick = () => {
+      animation = 0;
+      if (!active) return;
+      render();
+      schedule();
+    };
+    const schedule = () => {
+      const state = store.getSnapshot();
+      if (active && canvas && state.motion === 'full' && timeline.resolve(state.progress).shot.ambient && !animation) {
+        animation = view.requestAnimationFrame(tick);
+      }
+    };
+    mountFilmLifecycle(root, host, allowed => {
+      if (active === allowed) return;
+      active = allowed;
+      clock.setPaused('visibility', !allowed);
+      canvas?.setPaused(!allowed);
+      if (!allowed && animation) { view.cancelAnimationFrame(animation); animation = 0; }
+      if (allowed) { render(); schedule(); }
+    });
     store.subscribe((state) => {
       host.dataset.filmProgress = String(state.progress);
       host.dataset.filmCause = state.cause;
+      root.documentElement.dataset.motion = state.motion;
       offerPresentation?.toggleAttribute('data-active', host.hasAttribute('data-activated') && timeline.resolve(state.progress).beat === 'offer');
       render(state);
+      schedule();
     });
     const scroll = mountScrollAdapter(root, {
       stage: host,
@@ -70,7 +124,8 @@ export function mountIsland(root: Document) {
       },
     });
     const chrome = mountChrome(root, timeline, store, scroll);
-    mountCaptions(root, timeline, store);
+    const captions = mountCaptions(root, timeline, store);
+    mountFilmLanguage(root, next => { copy = next; }, captions.render);
     mountHolds(root, store, scroll);
     const media = view.matchMedia('(max-width: 320px), (max-height: 480px)');
     const topBar = root.querySelector<HTMLElement>('.film-bar--top');
@@ -152,8 +207,10 @@ export function mountIsland(root: Document) {
         root.documentElement.dataset.filmActive = '';
         root.querySelectorAll<HTMLElement>('[data-film-chrome]').forEach(element => { element.hidden = false; });
         canvas ??= mountCanvas(host);
+        canvas.setPaused(!active);
         overlay ??= mountOverlay(host);
         render();
+        schedule();
       };
       entry.querySelector<HTMLButtonElement>('[data-entry-start]')?.addEventListener('click', () => {
         activate();
@@ -182,8 +239,10 @@ export function mountIsland(root: Document) {
       root.documentElement.dataset.filmActive = '';
       root.querySelectorAll<HTMLElement>('[data-film-chrome]').forEach(element => { element.hidden = false; });
       canvas = mountCanvas(host);
+      canvas.setPaused(!active);
       overlay = mountOverlay(host);
       render();
+      schedule();
     }
   }
   return timeline;

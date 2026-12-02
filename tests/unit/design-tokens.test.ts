@@ -85,14 +85,16 @@ describe('style rules in src/**/*.{css,astro}', () => {
     ]);
   });
 
-  it('allows the paper tone as the single documented non-token hex colour (Story 1.6)', () => {
+  it('allows documented paper and terminal incident colours', () => {
     // Documented in the DESIGN.md set-dressing prose.
     expect(readFileSync(DESIGN_MD, 'utf8')).toContain(`\`${PAPER_HEX}\``);
+    expect(readFileSync(DESIGN_MD, 'utf8')).toContain('`#160B0B`');
     const problems = scanStyleRules([
       {
         file: 'src/styles/z.css',
         text: [
           `.paper { background: ${PAPER_HEX}; color: var(--ink-on-light); }`,
+          '.terminal-screen { background: #160B0B; }',
           '.paper-lower { background: #d8d0c0; }',
           '.x { background: #B9A774; }',
           '.y { color: var(--ink-primary); } /* #123456 in a comment */',
@@ -101,7 +103,7 @@ describe('style rules in src/**/*.{css,astro}', () => {
       { file: 'src/styles/tokens.css', text: ':root { --x: #123456; }' },
     ]);
     expect(problems).toEqual([
-      'src/styles/z.css:3 — colour #B9A774 is not a token (only #000, #d8d0c0 are allowed)',
+      'src/styles/z.css:4 — colour #B9A774 is not a token (only #000, #d8d0c0, #160b0b are allowed)',
     ]);
   });
 

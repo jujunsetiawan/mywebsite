@@ -50,7 +50,7 @@ const FIELD_IDS: Record<string, string> = {
 };
 
 function errorSpanId(field: string): string {
-  return `${field}-error`;
+  return field === 'contact' ? 'contact-field-error' : `${field}-error`;
 }
 
 function ensureErrorSpan(input: HTMLElement, field: string): HTMLSpanElement {
@@ -64,16 +64,18 @@ function ensureErrorSpan(input: HTMLElement, field: string): HTMLSpanElement {
   return span;
 }
 
-function setError(field: string, message: string | null): void {
+function setError(field: string, message: string | null, key?: string): void {
   const input = document.getElementById(FIELD_IDS[field]) as HTMLElement | null;
   if (!input) return;
   const span = ensureErrorSpan(input, field);
   if (message) {
     span.textContent = message;
+    if (key) span.dataset.formMessage = key;
     input.setAttribute('aria-invalid', 'true');
     input.setAttribute('aria-describedby', span.id);
   } else {
     span.textContent = '';
+    delete span.dataset.formMessage;
     input.removeAttribute('aria-invalid');
     input.removeAttribute('aria-describedby');
   }
@@ -93,7 +95,7 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
       if (result.ok) {
         setError(f, null);
       } else {
-        setError(f, t(result.messageKey));
+        setError(f, t(result.messageKey), result.messageKey);
       }
     };
     input.addEventListener('blur', handler);
@@ -105,7 +107,7 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
     const handler = () => {
       const result = validateField('consent', '', consent.checked);
       if (result.ok) setError('consent', null);
-      else setError('consent', t(result.messageKey));
+      else setError('consent', t(result.messageKey), result.messageKey);
     };
     consent.addEventListener('change', handler);
   }
@@ -148,7 +150,7 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
     const result = validateForm(values);
     for (const f of ['name', 'contact', 'message', 'consent']) setError(f, null);
     if (!result.ok) {
-      setError(result.field, t(result.messageKey));
+      setError(result.field, t(result.messageKey), result.messageKey);
       const input = document.getElementById(FIELD_IDS[result.field]);
       if (input) (input as HTMLElement).focus();
       return;
@@ -166,7 +168,7 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
     const token = (captchaContainer?.querySelector('textarea[name=\"h-captcha-response\"]') as HTMLTextAreaElement | null)?.value
       || (window as any).hcaptcha?.getResponse?.() || '';
     if (!token) {
-      setError('captcha', t('form.error.captcha'));
+      setError('captcha', t('form.error.captcha'), 'form.error.captcha');
       const el = document.getElementById(FIELD_IDS.captcha);
       if (el) (el as HTMLElement).focus();
       return;
@@ -214,6 +216,8 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
         if (successEl) {
           successEl.hidden = false;
           successEl.textContent = t('form.sent').replace('{NAME}', values.name);
+          successEl.dataset.formMessage = 'form.sent';
+          successEl.dataset.formName = values.name;
           successEl.focus();
         }
         if (errorEl) errorEl.hidden = true;
@@ -254,7 +258,10 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
     if (errorEl) {
       errorEl.hidden = false;
       const msg = errorEl.querySelector('.contact-error-message');
-      if (msg) msg.textContent = t(code === 'network' ? 'form.error.network' : 'form.error.provider');
+      if (msg instanceof HTMLElement) {
+        msg.dataset.formMessage = code === 'network' ? 'form.error.network' : 'form.error.provider';
+        msg.textContent = t(msg.dataset.formMessage);
+      }
     }
     if (successEl) successEl.hidden = true;
   }
@@ -267,5 +274,11 @@ export function wireForm(form: HTMLFormElement, t: (key: string) => string): voi
   retryBtn?.addEventListener('click', () => {
     if (errorEl) errorEl.hidden = true;
     submitForm();
+  });
+  form.ownerDocument.addEventListener('film-language-change', () => {
+    form.ownerDocument.querySelectorAll<HTMLElement>('[data-form-message]').forEach(node => {
+      node.textContent = t(node.dataset.formMessage!).replace('{NAME}', node.dataset.formName ?? '');
+    });
+    if (sending && submitBtn) submitBtn.textContent = t('form.sending');
   });
 }

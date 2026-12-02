@@ -9,6 +9,7 @@ import { t } from '../i18n/copy.ts';
 interface Props {
   lang: Locale;
   features: SiteConfig['features'];
+  film?: boolean;
 }
 
 const { lang, features } = Astro.props;
@@ -22,16 +23,16 @@ const contact = features.contact ? await t('chrome.contact', lang) : null;
 ---
 
 <header class="bar bar--top t-ui-caps">
-  <a class="chrome-link chrome-credit" href={home} data-chrome="credit">{credit}</a>
+  <a class="chrome-link chrome-credit" href={home} data-chrome="credit" data-i18n={Astro.props.film ? 'chrome.credit' : undefined} data-i18n-attr={Astro.props.film ? 'href:route.home' : undefined}>{credit}</a>
   <div class="chrome-right">
     <nav class="chrome-nav">
-      {skipStory !== null && <a class="chrome-link" href={`${home}#hub`} data-chrome="skip-story">{skipStory}</a>}
-      <a class="chrome-link" href={`${home}#proyek`} data-chrome="projects">{projects}</a>
-      {awards !== null && <a class="chrome-link" href={`${home}#penghargaan`} data-chrome="awards">{awards}</a>}
+      {skipStory !== null && <a class="chrome-link" href={`${home}#hub`} data-chrome="skip-story" data-i18n={Astro.props.film ? 'chrome.skip-story' : undefined} data-i18n-attr={Astro.props.film ? 'href:route.hub' : undefined}>{skipStory}</a>}
+      <a class="chrome-link" href={`${home}#proyek`} data-chrome="projects" data-i18n={Astro.props.film ? 'chrome.projects' : undefined} data-i18n-attr={Astro.props.film ? 'href:route.projects' : undefined}>{projects}</a>
+      {awards !== null && <a class="chrome-link" href={`${home}#penghargaan`} data-chrome="awards" data-i18n={Astro.props.film ? 'chrome.awards' : undefined} data-i18n-attr={Astro.props.film ? 'href:route.awards' : undefined}>{awards}</a>}
       {
         contact !== null && (
-          <a class="chrome-link chrome-contact" href={`${home}#hubungi`} data-chrome="contact">
-            <span class="chrome-pill">{contact}</span>
+          <a class="chrome-link chrome-contact" href={`${home}#hubungi`} data-chrome="contact" data-i18n-attr={Astro.props.film ? 'href:route.contact' : undefined}>
+            <span class="chrome-pill" data-i18n={Astro.props.film ? 'chrome.contact' : undefined}>{contact}</span>
           </a>
         )
       }

@@ -33,56 +33,64 @@ const consent = await t('form.consent', lang);
 const privacyLink = await t('form.privacy-link', lang);
 const submit = await t('form.submit', lang);
 const privacyHref = localePath(lang, PRIVACY_PATH);
+const dynamicKeys = [
+  'form.error.required-name', 'form.error.name-too-long', 'form.error.required-contact',
+  'form.error.contact-format', 'form.error.required-message', 'form.error.required-consent',
+  'form.sending', 'form.sent', 'form.error.network', 'form.error.provider', 'form.error.captcha',
+] as const;
+const dynamicCopy = await Promise.all(dynamicKeys.map(async key => ({ key, text: await t(key, lang) })));
+const retry = await t('form.retry', lang);
 ---
 
 <section id="hubungi" class="home-section contact" aria-labelledby="hubungi-heading">
-  <p class="t-ui-caps contact-eyebrow">{eyebrow}</p>
+  <div hidden aria-hidden="true">{dynamicCopy.map(({ key, text }) => <span data-i18n={key}>{text}</span>)}</div>
+  <p class="t-ui-caps contact-eyebrow" data-i18n="offer.eyebrow">{eyebrow}</p>
   <h2 id="hubungi-heading" class="t-subtitle-serif" tabindex="-1" data-offer-heading>
-    {headline} <em class="contact-headline-accent">{headlineAccent}</em>
+    <span data-i18n="offer.headline">{headline}</span> <em class="contact-headline-accent" data-i18n="offer.headline-accent">{headlineAccent}</em>
   </h2>
-  <p class="contact-lead">{lead}</p>
+  <p class="contact-lead" data-i18n="offer.lead">{lead}</p>
   <div class="contact-grid">
     <div class="contact-channel contact-channel-form">
-      <h3 id="hubungi-form-heading" class="t-ui-caps contact-channel-heading">{formHeading}</h3>
+      <h3 id="hubungi-form-heading" class="t-ui-caps contact-channel-heading" data-i18n="offer.form-heading">{formHeading}</h3>
       <form id="contact-form" class="contact-form" action={contact.endpoint} method="post" aria-labelledby="hubungi-form-heading" data-endpoint={contact.endpoint} data-access-key={contact.accessKey} data-hcaptcha-site-key={contact.hcaptchaSiteKey}>
         <input type="hidden" name="access_key" value={contact.accessKey} />
         <div class="contact-field">
-          <label class="t-ui-caps contact-label" for="contact-name">{labelName}</label>
+          <label class="t-ui-caps contact-label" for="contact-name" data-i18n="form.label-name">{labelName}</label>
           <input id="contact-name" name="name" type="text" required maxlength="40" autocomplete="name" />
         </div>
         <div class="contact-field">
-          <label class="t-ui-caps contact-label" for="contact-contact">{labelContact}</label>
+          <label class="t-ui-caps contact-label" for="contact-contact" data-i18n="form.label-contact">{labelContact}</label>
           <input id="contact-contact" name="contact" type="text" required autocomplete="email" />
         </div>
         <div class="contact-field">
-          <label class="t-ui-caps contact-label" for="contact-company">{labelCompany}</label>
+          <label class="t-ui-caps contact-label" for="contact-company" data-i18n="form.label-company">{labelCompany}</label>
           <input id="contact-company" name="company" type="text" autocomplete="organization" />
         </div>
         <div class="contact-field">
-          <label class="t-ui-caps contact-label" for="contact-message">{labelMessage}</label>
-          <textarea id="contact-message" name="message" rows="4" required placeholder={messagePlaceholder}></textarea>
+          <label class="t-ui-caps contact-label" for="contact-message" data-i18n="form.label-message">{labelMessage}</label>
+          <textarea id="contact-message" name="message" rows="4" required placeholder={messagePlaceholder} data-i18n-attr="placeholder:form.message-placeholder"></textarea>
         </div>
         <div class="contact-consent">
           <input class="contact-checkbox" id="contact-consent" name="consent" type="checkbox" required value="Agreed" />
           <label class="contact-consent-label" for="contact-consent">
             <span class="contact-check-mark" aria-hidden="true"></span>
-            <span>{consent}</span>
+            <span data-i18n="form.consent">{consent}</span>
           </label>
         </div>
-        <a class="contact-privacy-link t-ui-caps" href={privacyHref}>{privacyLink}</a>
+        <a class="contact-privacy-link t-ui-caps" href={privacyHref} data-i18n="form.privacy-link" data-i18n-attr="href:route.privacy">{privacyLink}</a>
         <div id="hcaptcha-container" class="hcaptcha-container"></div>
-        <button class="contact-submit t-ui-caps" type="submit">{submit}</button>
+        <button class="contact-submit t-ui-caps" type="submit" data-i18n="form.submit">{submit}</button>
       </form>
       <div id="contact-success" role="status" aria-live="polite" tabindex="-1" hidden></div>
       <div id="contact-error" role="alert" aria-live="assertive" hidden>
         <p class="contact-error-message"></p>
-        <button type="button" class="contact-retry t-ui-caps">{submit}</button>
+        <button type="button" class="contact-retry t-ui-caps" data-i18n="form.retry">{retry}</button>
       </div>
     </div>
     <div class="contact-channel">
       <h3 class="t-ui-caps contact-channel-heading">
         <a class="contact-channel-link" href={whatsappUrl(whatsapp)}>
-          {whatsappLabel}
+          <span data-i18n="offer.whatsapp">{whatsappLabel}</span>
           <span class="visually-hidden"> {whatsapp}</span>
         </a>
       </h3>
@@ -90,7 +98,7 @@ const privacyHref = localePath(lang, PRIVACY_PATH);
     <div class="contact-channel">
       <h3 class="t-ui-caps contact-channel-heading">
         <a class="contact-channel-link" href={mailtoUrl(email)}>
-          {emailLabel} · <em class="contact-email-value">{email}</em>
+          <span data-i18n="offer.email-label">{emailLabel}</span> · <em class="contact-email-value">{email}</em>
         </a>
       </h3>
     </div>

@@ -8,6 +8,14 @@ const timeline = buildTimeline(
 )!;
 
 describe('film store', () => {
+  it('retains reduced motion through progress changes without changing progress itself', () => {
+    const store = createFilmStore(timeline);
+    store.setProgress(0.2, 'scroll');
+    store.setMotion('reduced');
+    expect(store.getSnapshot()).toMatchObject({ progress: 0.2, motion: 'reduced' });
+    store.setProgress(0.6, 'scroll');
+    expect(store.getSnapshot()).toMatchObject({ progress: 0.6, motion: 'reduced' });
+  });
   it('toggles captions in memory without changing progress or publishing a progress transition', () => {
     const store = createFilmStore(timeline);
     store.setProgress(0.4, 'scroll');

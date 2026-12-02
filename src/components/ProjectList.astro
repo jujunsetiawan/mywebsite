@@ -19,9 +19,9 @@ const { lang, projects } = Astro.props;
     <ul class="content-list">
       {projects.map(({ data }) => (
         <li class="content-list-item" data-project={data.slug}>
-          <a class="content-list-link" href={localePath(lang, `proyek/${data.slug}/`)}>
-            <span class="content-list-title t-subtitle-serif">{data.name[lang]}</span>
-            <span class="content-list-body">{data.oneLineOutcome[lang]}</span>
+          <a class="content-list-link" href={localePath(lang, `proyek/${data.slug}/`)} data-i18n-attr={`href:project.${data.slug}.href`}>
+            <span class="content-list-title t-subtitle-serif" data-i18n={`project.${data.slug}.name`}>{data.name[lang]}</span>
+            <span class="content-list-body" data-i18n={`project.${data.slug}.outcome`}>{data.oneLineOutcome[lang]}</span>
           </a>
         </li>
       ))}

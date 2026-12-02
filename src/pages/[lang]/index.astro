@@ -18,6 +18,7 @@ import { loadProfileContent } from '../../content/profile.ts';
 import { loadSiteConfig } from '../../../config/load.ts';
 import { personJsonLd, serializeJsonLd } from '../../seo/person.ts';
 import { t } from '../../i18n/copy.ts';
+import { filmResources } from '../../i18n/film-resources.ts';
 
 export const getStaticPaths = (() =>
   LOCALES.map((lang) => ({ params: { lang } }))) satisfies GetStaticPaths;
@@ -43,20 +44,22 @@ const entryInstruction = await t('entry.instruction', lang);
 const entryEnter = await t('entry.enter', lang);
 const entrySkip = await t('entry.skip', lang);
 const entryContact = await t('entry.contact', lang);
+const initialCopy = JSON.stringify(await filmResources(lang)).replaceAll('<', '\\u003c');
 ---
 
-<StaticLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path="">
+<StaticLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path="" film>
+  <script is:inline type="application/json" id="film-copy" set:html={initialCopy} />
   <FilmChrome lang={lang} contact={contact !== null} />
   <div id="film-live" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
   <section class="film-entry" data-film-entry role="dialog" aria-labelledby="entry-title" aria-describedby="entry-instruction" tabindex="-1">
     <div class="film-entry-content">
-      <p class="t-ui-caps">{entryEyebrow}</p>
-      <h2 id="entry-title" class="t-display-serif" tabindex="0">{entryTitle}</h2>
-      <p id="entry-instruction" class="visually-hidden">{entryInstruction}</p>
+      <p class="t-ui-caps" data-i18n="entry.eyebrow">{entryEyebrow}</p>
+      <h2 id="entry-title" class="t-display-serif" tabindex="0" data-i18n="entry.title">{entryTitle}</h2>
+      <p id="entry-instruction" class="visually-hidden" data-i18n="entry.instruction">{entryInstruction}</p>
       <div class="film-entry-actions">
-        <span hidden data-entry-start-container><button type="button" data-entry-start>{entryEnter}</button></span>
-        <a class="t-ui-caps" href="#film-ending" data-entry-skip>{entrySkip}</a>
-        {contact !== null && <a class="t-ui-caps" href="#hubungi" data-entry-contact>{entryContact}</a>}
+        <span hidden data-entry-start-container><button type="button" data-entry-start data-i18n="entry.enter">{entryEnter}</button></span>
+        <a class="t-ui-caps" href="#film-ending" data-entry-skip data-i18n="entry.skip">{entrySkip}</a>
+        {contact !== null && <a class="t-ui-caps" href="#hubungi" data-entry-contact data-i18n="entry.contact">{entryContact}</a>}
       </div>
     </div>
   </section>
@@ -65,6 +68,8 @@ const entryContact = await t('entry.contact', lang);
     data-film-stage
     data-beat-map={JSON.stringify(film.map)}
     data-manifest={JSON.stringify(film.manifest)}
+    data-monitor-text={film.cues.find(cue => cue.key === 'film.mirror.three')?.text[lang]}
+    data-i18n-attr="data-monitor-text:film.mirror.three"
     aria-hidden="true"
   ><canvas aria-hidden="true"></canvas></div>
   <div class="film-scroll-spacer" data-film-spacer aria-hidden="true"></div>
@@ -72,31 +77,31 @@ const entryContact = await t('entry.contact', lang);
     import { mountIsland } from '../../film/island.ts';
     mountIsland(document);
   </script>
-  <h2 class="visually-hidden" tabindex="-1" data-act-one data-act="I">{acts[0]!.heading[lang]}</h2>
+  <h2 class="visually-hidden" tabindex="-1" data-act-one data-act="I" data-i18n="act.I">{acts[0]!.heading[lang]}</h2>
   <FilmText cues={film.cues.filter(cue => cue.beat.startsWith('I.'))} lang={lang} />
-  <h1 class="t-title-serif">{title}</h1>
-  <p class="home-intro">{intro}</p>
-  <h2 class="visually-hidden" tabindex="-1" data-act="II">{acts[1]!.heading[lang]}</h2>
+  <h1 class="t-title-serif" data-i18n="page.home.title">{title}</h1>
+  <p class="home-intro" data-i18n="page.home.intro">{intro}</p>
+  <h2 class="visually-hidden" tabindex="-1" data-act="II" data-i18n="act.II">{acts[1]!.heading[lang]}</h2>
   <FilmText cues={film.cues.filter(cue => cue.beat.startsWith('II.'))} lang={lang} />
   <section id="proyek" class="home-section" aria-labelledby="proyek-heading">
-    <h2 id="proyek-heading" class="t-subtitle-serif">{projectsHeading}</h2>
+    <h2 id="proyek-heading" class="t-subtitle-serif" data-i18n="page.home.projects-heading">{projectsHeading}</h2>
     <ProjectList lang={lang} projects={projects} />
   </section>
-  <h2 class="visually-hidden" tabindex="-1" data-act="III">{acts[2]!.heading[lang]}</h2>
+  <h2 class="visually-hidden" tabindex="-1" data-act="III" data-i18n="act.III">{acts[2]!.heading[lang]}</h2>
   <FilmText cues={film.cues.filter(cue => cue.beat.startsWith('III.'))} lang={lang} />
   <section id="penghargaan" class="home-section" aria-labelledby="penghargaan-heading">
-    <h2 id="penghargaan-heading" class="t-subtitle-serif">{awardsHeading}</h2>
+    <h2 id="penghargaan-heading" class="t-subtitle-serif" data-i18n="page.home.awards-heading">{awardsHeading}</h2>
     <AwardList lang={lang} awards={awards} />
   </section>
-  <h2 class="visually-hidden" tabindex="-1" data-act="IV">{acts[3]!.heading[lang]}</h2>
+  <h2 class="visually-hidden" tabindex="-1" data-act="IV" data-i18n="act.IV">{acts[3]!.heading[lang]}</h2>
   <FilmText cues={film.cues.filter(cue => cue.beat.startsWith('IV.'))} lang={lang} />
-  <h2 class="visually-hidden" tabindex="-1" data-act-five data-act="V">{acts[4]!.heading[lang]}</h2>
+  <h2 class="visually-hidden" tabindex="-1" data-act-five data-act="V" data-i18n="act.V">{acts[4]!.heading[lang]}</h2>
   <FilmText cues={film.cues.filter(cue => cue.beat.startsWith('V.'))} lang={lang} />
-  <p id="film-ending" tabindex="-1">{acts[4]!.heading[lang]}</p>
+  <p id="film-ending" tabindex="-1" data-i18n="act.V">{acts[4]!.heading[lang]}</p>
   {
     contact !== null && (
       <div data-offer-presentation>
-        <h2 class="visually-hidden" tabindex="-1">Offer</h2>
+        <h2 class="visually-hidden" tabindex="-1" data-i18n="offer.eyebrow">{await t('offer.eyebrow', lang)}</h2>
         <ContactChannels lang={lang} contact={site.contact} whatsapp={contact.whatsapp} email={contact.email} />
       </div>
     )
