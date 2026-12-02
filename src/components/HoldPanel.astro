@@ -13,7 +13,8 @@ const { lang, reason, label } = Astro.props;
 const close = await t('film.hold-close', lang);
 ---
 
-<section class="hold-panel" data-hold-panel={reason} tabindex="-1" hidden aria-label={label ?? reason}>
+<section id={reason === 'menu' ? 'film-menu' : undefined} class:list={['hold-panel', { 'film-menu-sheet': reason === 'menu' }]} data-hold-panel={reason} tabindex="-1" hidden aria-label={label ?? reason}>
+  {reason === 'menu' && <div data-menu-controls></div>}
   <button type="button" class="hold-close" data-hold-close>{close}</button>
   <slot />
 </section>

@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 
 for (const lang of ['id', 'en'] as const) {
-  test(`/${lang}/ full 4px focus halo is inside the short bar and scrollport`, async ({ page }) => {
-    await page.setViewportSize({ width: 844, height: 390 });
+  test(`/${lang}/ full 4px focus halo is inside the expanded bar and scrollport`, async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 481 });
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();
-    for (const item of await page.locator('[data-film-chrome] a, [data-film-chrome] button').all()) {
+    for (const item of await page.locator('[data-film-chrome] .film-scroll-controls :is(a, button)').all()) {
       await item.focus();
       const result = await item.evaluate(el => {
         const control = el.getBoundingClientRect();
@@ -23,7 +23,7 @@ for (const lang of ['id', 'en'] as const) {
             bottom: Math.min(innerHeight, scroll.bottom, bar.bottom), right: Math.min(innerWidth, scroll.right) } };
       });
       expect(result.target).toBeGreaterThanOrEqual(44);
-      expect(result.barHeight).toBe(40);
+      expect(result.barHeight).toBeCloseTo(48.1, 0);
       expect(result.content).toBe('""');
       expect(result.border).toBe('2px');
       expect(result.color).toBe('rgb(241, 235, 224)');
@@ -78,14 +78,14 @@ for (const lang of ['id', 'en'] as const) {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();
-    const expandedHit = await page.locator('.film-bar--top [data-chrome="skip-story"]').evaluate(el => {
+    const expandedHit = await page.locator('[data-hold-trigger="menu"]').evaluate(el => {
       const box = el.getBoundingClientRect();
       const bar = el.closest('.film-bar')!.getBoundingClientRect();
       const hit = document.elementFromPoint((box.left + box.right) / 2, bar.bottom + 2);
       return hit === el || el.contains(hit);
     });
     expect(expandedHit).toBe(true);
-    for (const item of await page.locator('[data-film-chrome] a, [data-film-chrome] button').all()) {
+    for (const item of await page.locator('[data-hold-trigger="menu"]').all()) {
       await item.focus();
       const geometry = await item.evaluate(el => {
         const r = el.getBoundingClientRect();
@@ -116,12 +116,12 @@ for (const lang of ['id', 'en'] as const) {
       await page.goto(`/${lang}/`);
       await page.locator('[data-entry-start]').click();
       await page.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; } p { margin-bottom: 2em !important; }' });
-      for (const item of await page.locator('[data-film-chrome] a, [data-film-chrome] button').all()) {
+      for (const item of await page.locator('[data-hold-trigger="menu"]').all()) {
         await item.focus();
         const result = await item.evaluate(el => {
           const rect = el.getBoundingClientRect();
           const bar = el.closest('.film-bar')!.getBoundingClientRect();
-          const scroll = el.closest('.film-scroll-controls')!.getBoundingClientRect();
+          const scroll = el.closest('.film-bar')!.getBoundingClientRect();
           const range = document.createRange();
           range.selectNodeContents(el);
           const text = range.getBoundingClientRect();
@@ -191,7 +191,7 @@ for (const lang of ['id', 'en'] as const) {
     const chapters = page.locator('[data-film-chapter]');
     await expect(chapters.nth(1)).toHaveAccessibleName(lang === 'id' ? 'Babak 2 dari 5: Sendiri' : 'Act 2 of 5: Alone');
     await expect(chapters.locator('[lang="ja"][aria-hidden="true"]')).toHaveCount(5);
-    for (const item of await page.locator('[data-film-chrome] button, [data-film-chrome] a').all()) {
+    for (const item of await page.locator('[data-film-chrome] .film-scroll-controls :is(button, a)').all()) {
       const rect = await item.boundingBox();
       expect(rect!.width).toBeGreaterThanOrEqual(44);
       expect(rect!.height).toBeGreaterThanOrEqual(44);
@@ -210,7 +210,7 @@ for (const lang of ['id', 'en'] as const) {
   test(`/${lang}/ keyboard focus halo stays inside viewport and toolbar scrollport`, async ({ page }) => {
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();
-    const controls = page.locator('[data-film-chrome] a, [data-film-chrome] button');
+    const controls = page.locator('[data-film-chrome] .film-scroll-controls :is(a, button)');
     const count = await controls.count();
     for (let i = 0; i < count; i++) {
       const control = controls.nth(i);

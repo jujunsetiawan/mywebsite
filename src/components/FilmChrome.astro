@@ -1,6 +1,7 @@
 ---
 import type { Locale } from '../content/schemas.ts';
 import { t } from '../i18n/copy.ts';
+import HoldPanel from './HoldPanel.astro';
 
 interface Props { lang: Locale; contact: boolean }
 const { lang, contact } = Astro.props;
@@ -19,6 +20,7 @@ const labels = {
 };
 ---
 <div role="banner" class="film-bar film-bar--top" data-film-chrome hidden>
+  <button type="button" class="film-control film-menu-trigger" data-hold-trigger="menu" aria-controls="film-menu" aria-expanded="false">{await t('film.menu', lang)}</button>
   <nav class="film-scroll-controls" aria-label={await t('film.controls', lang)}>
     <a class="film-control" href={`/${lang}/`} data-chrome="credit">{await t('chrome.credit', lang)}</a>
     <a class="film-control" href="#film-ending" data-chrome="skip-story">{await t('chrome.skip-story', lang)}</a>
@@ -28,6 +30,7 @@ const labels = {
     {contact && <a class="film-control" href="#hubungi" data-chrome="contact"><span class="chrome-pill">{await t('chrome.contact', lang)}</span></a>}
   </nav>
 </div>
+<HoldPanel lang={lang} reason="menu" label={await t('film.menu', lang)} />
 <div role="contentinfo" class="film-bar film-bar--bottom" data-film-chrome hidden>
   <div class="film-scroll-controls">
   <nav class="film-chapters" aria-label={await t('film.chapters', lang)}>

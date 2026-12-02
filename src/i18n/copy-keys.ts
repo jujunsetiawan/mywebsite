@@ -28,6 +28,7 @@ export const COPY_KEYS = [
   'film.chapters',
   'film.controls',
   'film.hold-close',
+  'film.menu',
   'film.mute',
   'film.cc',
   'film.fullscreen',

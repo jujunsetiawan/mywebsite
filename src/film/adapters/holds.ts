@@ -46,14 +46,18 @@ export function mountHolds(document: Document, store: FilmStore, scroll: ScrollA
       if (open) {
         const index = after.indexOf(reason);
         if (index >= 0) panel.style.zIndex = String(15 + index);
-        if (!wasOpen) (closeButton(panel) ?? panel).focus({ preventScroll: true });
+        if (!wasOpen) {
+          if (reason === 'menu') panel.scrollTop = 0;
+          (reason === 'menu' ? panel.querySelector<HTMLElement>('[data-menu-controls] a, [data-menu-controls] button') : closeButton(panel) ?? panel)?.focus({ preventScroll: true });
+        }
       } else {
         panel.style.removeProperty('z-index');
-        if (wasOpen && cause !== 'seek' && hadFocus) {
+        if (wasOpen && cause !== 'seek' && (reason === 'menu' || hadFocus)) {
           (focusReturn.get(reason) ?? triggerByReason.get(reason))?.focus({ preventScroll: true });
         }
       }
     }
+    triggerByReason.get('menu')?.setAttribute('aria-expanded', String(after.includes('menu')));
   };
 
   const apply = (change: Readonly<HoldChange>) => {

@@ -23,16 +23,16 @@ export function mountChrome(document: Document, timeline: Timeline, store: FilmS
     chapter.addEventListener('click', () => seek(firstOf(act), `[data-act="${act}"]`));
   }
   const bindAnchor = (selector: string, beat: () => string | undefined, heading: string) => {
-    document.querySelector<HTMLAnchorElement>(selector)?.addEventListener('click', event => {
+    document.querySelectorAll<HTMLAnchorElement>(selector).forEach(anchor => anchor.addEventListener('click', event => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       if (seek(beat(), heading)) event.preventDefault();
-    });
+    }));
   };
-  bindAnchor('[data-film-chrome] [data-chrome="skip-story"]', () => {
+  bindAnchor('[data-chrome="skip-story"]', () => {
     const index = timeline.beats.findIndex(beat => beat.id === 'offer');
     return index > 0 ? timeline.beats[index - 1]?.id : undefined;
   }, '[data-act-five]');
-  bindAnchor('[data-film-chrome] [data-chrome="contact"]', () => timeline.startOf('offer') === null ? undefined : 'offer', '[data-offer-heading]');
+  bindAnchor('[data-chrome="contact"]', () => timeline.startOf('offer') === null ? undefined : 'offer', '[data-offer-heading]');
   const update = (progress: number) => {
     const frame = timeline.resolve(progress);
     const act = frame.beat === 'offer' ? 'V' : frame.act;

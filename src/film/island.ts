@@ -70,6 +70,36 @@ export function mountIsland(root: Document) {
     });
     const chrome = mountChrome(root, timeline, store, scroll);
     mountHolds(root, store, scroll);
+    const media = view.matchMedia('(max-width: 320px), (max-height: 480px)');
+    const topBar = root.querySelector<HTMLElement>('.film-bar--top');
+    const bottomBar = root.querySelector<HTMLElement>('.film-bar--bottom');
+    const topControls = topBar?.querySelector<HTMLElement>('.film-scroll-controls');
+    const bottomControls = bottomBar?.querySelector<HTMLElement>('.film-scroll-controls');
+    const menuControls = root.querySelector<HTMLElement>('[data-menu-controls]');
+    const menuPanel = root.querySelector<HTMLElement>('[data-hold-panel="menu"]');
+    const reflow = () => {
+      if (!topControls || !bottomControls || !menuControls || !topBar || !bottomBar) return;
+      if (media.matches) {
+        const focusWasInChrome = topControls.contains(root.activeElement) || bottomControls.contains(root.activeElement);
+        menuControls.append(topControls, bottomControls);
+        if (focusWasInChrome) root.querySelector<HTMLElement>('[data-hold-trigger="menu"]')?.focus({ preventScroll: true });
+      } else {
+        const focusWasInMenu = !!menuPanel?.contains(root.activeElement);
+        const focusWasTrigger = root.activeElement === root.querySelector('[data-hold-trigger="menu"]');
+        store.releaseHold('menu');
+        topBar.append(topControls);
+        bottomBar.append(bottomControls);
+        if (focusWasInMenu || focusWasTrigger) {
+          const remaining = store.getHolds().at(-1);
+          const target = remaining
+            ? root.querySelector<HTMLElement>(`[data-hold-panel="${remaining}"] [data-hold-close]`)
+            : topControls.querySelector<HTMLElement>('a, button');
+          target?.focus({ preventScroll: true });
+        }
+      }
+    };
+    media.addEventListener('change', reflow);
+    reflow();
     mountKeyboard(root, host, destination => { chrome[destination](); }, () => store.getHolds().length > 0);
     store.setTier(capability.tier);
     store.setMotion(capability.motion);
