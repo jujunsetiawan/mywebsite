@@ -139,7 +139,7 @@ for (const lang of ['id', 'en'] as const) {
   });
 }
 
-test('hub links stay off; Hubungi reaches #hubungi at 320/390/844/1440 px without overflow', async ({
+test('film Hubungi reaches the offer at 320/390/844/1440 px without overflow', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'the size sweep runs once');
@@ -152,13 +152,13 @@ test('hub links stay off; Hubungi reaches #hubungi at 320/390/844/1440 px withou
   ]) {
     await page.setViewportSize(viewport);
     await page.goto('/id/');
+    await page.locator('[data-entry-start]').click();
 
-    for (const key of ['skip-story', 'awards']) {
-      await expect(page.locator(`[data-chrome="${key}"]`), `${viewport.width}px`).toHaveCount(0);
-    }
-    await expect(page.locator('body')).not.toContainText(/Lewati Cerita|Skip Story/);
+    const chrome = page.locator('.film-bar--top');
+    await expect(chrome.locator('[data-chrome="skip-story"]')).toBeAttached();
+    await expect(chrome.locator('[data-chrome="awards"]')).toHaveAttribute('aria-disabled', 'true');
 
-    const contact = page.locator('[data-chrome="contact"]');
+    const contact = chrome.locator('[data-chrome="contact"]');
     await expect(contact, `${viewport.width}px`).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -166,7 +166,8 @@ test('hub links stay off; Hubungi reaches #hubungi at 320/390/844/1440 px withou
     expect(overflow, `${viewport.width}px horizontal overflow`).toBeLessThanOrEqual(0);
 
     await contact.click();
-    await expect(page).toHaveURL(/#hubungi$/);
+    await expect(page.locator('[data-film-stage]')).toHaveAttribute('data-film-progress', '0.875');
+    await expect(page.locator('[data-offer-heading]')).toBeFocused();
     await expect(page.locator('#hubungi')).toBeInViewport();
   }
 });

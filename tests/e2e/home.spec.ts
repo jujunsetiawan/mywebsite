@@ -1,6 +1,378 @@
 import { expect, test } from '@playwright/test';
 
 for (const lang of ['id', 'en'] as const) {
+  test(`/${lang}/ full 4px focus halo is inside the short bar and scrollport`, async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    for (const item of await page.locator('[data-film-chrome] a, [data-film-chrome] button').all()) {
+      await item.focus();
+      const result = await item.evaluate(el => {
+        const control = el.getBoundingClientRect();
+        const scroll = el.closest('.film-scroll-controls')!.getBoundingClientRect();
+        const bar = el.closest('.film-bar')!.getBoundingClientRect();
+        const marker = getComputedStyle(el, '::after');
+        const top = control.top + parseFloat(marker.top);
+        const left = control.left + parseFloat(marker.left);
+        const width = parseFloat(marker.width);
+        const height = parseFloat(marker.height);
+        return { content: marker.content, border: marker.borderTopWidth, color: marker.borderTopColor,
+          shadow: marker.boxShadow, target: control.height, barHeight: bar.height,
+          halo: { top: top - 4, left: left - 4, bottom: top + height + 4, right: left + width + 4 },
+          clip: { top: Math.max(0, scroll.top, bar.top), left: Math.max(0, scroll.left),
+            bottom: Math.min(innerHeight, scroll.bottom, bar.bottom), right: Math.min(innerWidth, scroll.right) } };
+      });
+      expect(result.target).toBeGreaterThanOrEqual(44);
+      expect(result.barHeight).toBe(40);
+      expect(result.content).toBe('""');
+      expect(result.border).toBe('2px');
+      expect(result.color).toBe('rgb(241, 235, 224)');
+      expect(result.shadow).toBe('rgb(0, 0, 0) 0px 0px 0px 4px');
+      expect(result.halo.left).toBeGreaterThanOrEqual(result.clip.left);
+      expect(result.halo.right).toBeLessThanOrEqual(result.clip.right);
+      expect(result.halo.top).toBeGreaterThanOrEqual(result.clip.top);
+      expect(result.halo.bottom).toBeLessThanOrEqual(result.clip.bottom);
+    }
+  });
+  test(`/${lang}/ active film bars use the specified clamp`, async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }, { width: 1440, height: 900 }, { width: 390, height: 180 }]) {
+      await page.setViewportSize(viewport);
+      const expected = Math.max(40, Math.min(96, viewport.height * 0.1));
+      for (const bar of await page.locator('[data-film-chrome]').all()) {
+        expect((await bar.boundingBox())!.height).toBeCloseTo(expected, 1);
+      }
+      expect(await page.locator('html').evaluate(el => parseFloat(getComputedStyle(el).scrollPaddingTop))).toBeCloseTo(expected, 1);
+    }
+  });
+  test(`/${lang}/ active film keeps the privacy link accessible`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const privacy = page.getByRole('link', { name: lang === 'id' ? 'Privasi' : 'Privacy', exact: true });
+    await expect(privacy).toBeVisible();
+    await expect(privacy).toHaveAttribute('href', `/${lang}/privasi/`);
+    await privacy.click();
+    await expect(page).toHaveURL(new RegExp(`/${lang}/privasi/$`));
+  });
+
+  test(`/${lang}/ film initializes without an entry dialog`, async ({ page }) => {
+    await page.route(`**/${lang}/`, async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('data-film-entry', 'data-entry-absent');
+      await route.fulfill({ response, body });
+    });
+    await page.goto(`/${lang}/`);
+    const stage = page.locator('[data-film-stage]');
+    await expect(stage).toHaveAttribute('data-activated', '');
+    await page.keyboard.press('End');
+    await expect(stage).toHaveAttribute('data-film-progress', '0.875');
+    await expect(page.locator('[data-offer-heading]')).toBeFocused();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press('Home');
+    await expect(stage).toHaveAttribute('data-film-progress', '0');
+  });
+
+  test(`/${lang}/ short bars contain visible text and inset focus with 44px targets`, async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const expandedHit = await page.locator('.film-bar--top [data-chrome="skip-story"]').evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const bar = el.closest('.film-bar')!.getBoundingClientRect();
+      const hit = document.elementFromPoint((box.left + box.right) / 2, bar.bottom + 2);
+      return hit === el || el.contains(hit);
+    });
+    expect(expandedHit).toBe(true);
+    for (const item of await page.locator('[data-film-chrome] a, [data-film-chrome] button').all()) {
+      await item.focus();
+      const geometry = await item.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        const bar = el.closest('.film-bar')!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const text = range.getBoundingClientRect();
+        const style = getComputedStyle(el, '::after');
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height,
+          barTop: bar.top, barBottom: bar.bottom, bg: getComputedStyle(el.closest('.film-bar')!).backgroundColor,
+          textTop: text.top, textBottom: text.bottom, name: el.getAttribute('data-chrome'), border: style.borderTopWidth, shadow: style.boxShadow };
+      });
+      expect(geometry.bg).toBe('rgb(0, 0, 0)');
+      expect(geometry.height).toBeGreaterThanOrEqual(44);
+      expect(geometry.top).toBeGreaterThanOrEqual(geometry.barTop - 4);
+      expect(geometry.bottom).toBeLessThanOrEqual(geometry.barBottom + 4);
+      expect(geometry.textTop).toBeGreaterThanOrEqual(geometry.barTop);
+      expect(geometry.textBottom, String(geometry.name)).toBeLessThanOrEqual(geometry.barBottom);
+      expect(geometry.border).toBe('2px');
+      expect(geometry.shadow).toContain('0px 0px 0px 4px');
+    }
+  });
+
+  test.describe(`/${lang}/ activated text spacing`, () => {
+    test.use({ bypassCSP: true });
+    test('retains readable and reachable controls at 390x180', async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 180 });
+      await page.goto(`/${lang}/`);
+      await page.locator('[data-entry-start]').click();
+      await page.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; } p { margin-bottom: 2em !important; }' });
+      for (const item of await page.locator('[data-film-chrome] a, [data-film-chrome] button').all()) {
+        await item.focus();
+        const result = await item.evaluate(el => {
+          const rect = el.getBoundingClientRect();
+          const bar = el.closest('.film-bar')!.getBoundingClientRect();
+          const scroll = el.closest('.film-scroll-controls')!.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const text = range.getBoundingClientRect();
+          return { rect: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height },
+            bar: { top: bar.top, bottom: bar.bottom }, scroll: { left: scroll.left, right: scroll.right },
+            text: { left: text.left, right: text.right, top: text.top, bottom: text.bottom } };
+        });
+        expect(result.rect.width).toBeGreaterThanOrEqual(44);
+        expect(result.rect.height).toBeGreaterThanOrEqual(44);
+        expect(result.rect.left).toBeGreaterThanOrEqual(result.scroll.left + 4);
+        expect(result.rect.right).toBeLessThanOrEqual(result.scroll.right - 4);
+        expect(result.rect.top).toBeGreaterThanOrEqual(result.bar.top - 4);
+        expect(result.rect.bottom).toBeLessThanOrEqual(result.bar.bottom + 4);
+        expect(result.text.top).toBeGreaterThanOrEqual(result.bar.top);
+        expect(result.text.bottom).toBeLessThanOrEqual(result.bar.bottom);
+        expect(result.text.top).toBeGreaterThanOrEqual(result.rect.top);
+        expect(result.text.bottom).toBeLessThanOrEqual(result.rect.bottom);
+        expect(result.text.left).toBeGreaterThanOrEqual(result.rect.left);
+        expect(result.text.right).toBeLessThanOrEqual(result.rect.right);
+      }
+    });
+  });
+
+  test(`/${lang}/ film bars place navigation and tools in their specified regions`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const top = page.locator('.film-bar--top');
+    const bottom = page.locator('.film-bar--bottom');
+    await expect(top.locator('[data-chrome="credit"]')).toHaveText(lang === 'id' ? 'Jun Studio mempersembahkan' : 'Jun Studio presents');
+    for (const key of ['skip-story', 'projects', 'awards', 'contact']) await expect(top.locator(`[data-chrome="${key}"]`)).toHaveCount(1);
+    await expect(bottom.locator('[data-film-chapter]')).toHaveCount(5);
+    for (const key of ['mute', 'cc', 'fullscreen', 'motion', 'tier', 'language']) await expect(bottom.locator(`[data-chrome="${key}"]`)).toHaveCount(1);
+    await expect(bottom.locator('[data-chrome="tier"]')).toHaveText('Cinematic / Lite');
+  });
+  test(`/${lang}/ film shortcuts, skip and deferred controls`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const stage = page.locator('[data-film-stage]');
+    const toolbar = page.locator('[data-film-chrome]');
+    for (const key of ['projects', 'awards', 'mute', 'cc', 'fullscreen', 'motion', 'tier', 'language']) {
+      const control = toolbar.locator(`[data-chrome="${key}"]`);
+      await expect(control).toHaveAttribute('aria-disabled', 'true');
+      const before = await stage.getAttribute('data-film-progress');
+      await control.evaluate((el: HTMLElement) => el.click());
+      expect(await stage.getAttribute('data-film-progress')).toBe(before);
+    }
+    await toolbar.locator('[data-chrome="skip-story"]').click();
+    await expect(stage).toHaveAttribute('data-film-progress', '0.75');
+    await expect(page.locator('[data-act-five]')).toBeFocused();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press('End');
+    await expect(stage).toHaveAttribute('data-film-progress', '0.875');
+    await expect(page.locator('[data-offer-heading]')).toBeFocused();
+    const field = page.locator('#contact-name');
+    await field.fill('Example');
+    await field.press('Home');
+    await expect(stage).toHaveAttribute('data-film-progress', '0.875');
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press('Home');
+    await expect(stage).toHaveAttribute('data-film-progress', '0');
+    await expect(page.locator('[data-act-one]')).toBeFocused();
+  });
+
+  test(`/${lang}/ film chrome retains accessible chapter labels and hit areas`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const chapters = page.locator('[data-film-chapter]');
+    await expect(chapters.nth(1)).toHaveAccessibleName(lang === 'id' ? 'Babak 2 dari 5: Sendiri' : 'Act 2 of 5: Alone');
+    await expect(chapters.locator('[lang="ja"][aria-hidden="true"]')).toHaveCount(5);
+    for (const item of await page.locator('[data-film-chrome] button, [data-film-chrome] a').all()) {
+      const rect = await item.boundingBox();
+      expect(rect!.width).toBeGreaterThanOrEqual(44);
+      expect(rect!.height).toBeGreaterThanOrEqual(44);
+    }
+    await chapters.nth(1).focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    expect(await chapters.nth(1).evaluate(el => getComputedStyle(el, '::after').borderTopWidth)).toBe('2px');
+    expect(await chapters.nth(1).evaluate(el => getComputedStyle(el, '::after').boxShadow)).not.toBe('none');
+    if (page.viewportSize()!.width < 760) {
+      await expect(chapters.nth(0).locator('.film-chapter-name')).toBeVisible();
+      await expect(chapters.nth(1).locator('.film-chapter-name')).toBeHidden();
+    }
+  });
+
+  test(`/${lang}/ keyboard focus halo stays inside viewport and toolbar scrollport`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const controls = page.locator('[data-film-chrome] a, [data-film-chrome] button');
+    const count = await controls.count();
+    for (let i = 0; i < count; i++) {
+      const control = controls.nth(i);
+      await control.focus();
+      const bounds = await control.evaluate(element => {
+        const box = element.getBoundingClientRect();
+        const scroll = element.closest('.film-scroll-controls')?.getBoundingClientRect();
+        return { left: box.left, right: box.right, top: box.top, bottom: box.bottom,
+          viewportWidth: innerWidth, viewportHeight: innerHeight,
+          scrollLeft: scroll?.left ?? 0, scrollRight: scroll?.right ?? innerWidth,
+          scrollTop: scroll?.top ?? 0, scrollBottom: scroll?.bottom ?? innerHeight };
+      });
+      expect(bounds.left).toBeGreaterThanOrEqual(Math.max(4, bounds.scrollLeft + 4));
+      expect(bounds.right).toBeLessThanOrEqual(Math.min(bounds.viewportWidth - 4, bounds.scrollRight - 4));
+      expect(bounds.top).toBeGreaterThanOrEqual(Math.max(0, bounds.scrollTop));
+      expect(bounds.bottom).toBeLessThanOrEqual(Math.min(bounds.viewportHeight, bounds.scrollBottom));
+    }
+  });
+
+  test(`/${lang}/ chrome seek cancels chase and skip emits only a seek`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const stage = page.locator('[data-film-stage]');
+    await stage.evaluate(el => {
+      (window as any).chromeTransitions = [];
+      el.addEventListener('filmtransition', event => (window as any).chromeTransitions.push((event as CustomEvent).detail));
+    });
+    await page.evaluate(() => window.scrollTo(0, 1500));
+    await page.locator('[data-film-chapter="III"]').click();
+    const progress = await stage.getAttribute('data-film-progress');
+    await page.waitForTimeout(250);
+    await expect(stage).toHaveAttribute('data-film-progress', progress!);
+    await page.evaluate(() => { (window as any).chromeTransitions = []; });
+    await page.locator('[data-film-chrome] [data-chrome="skip-story"]').click();
+    const events = await page.evaluate(() => (window as any).chromeTransitions);
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe('seeked');
+    await expect(stage).toHaveAttribute('data-film-progress', '0.75');
+    expect(await page.evaluate(() => Object.keys(localStorage))).toHaveLength(0);
+  });
+
+  test(`/${lang}/ Home and End leave interactive and scrollable targets alone`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const result = await page.evaluate(() => {
+      const stage = document.querySelector<HTMLElement>('[data-film-stage]')!;
+      const container = document.createElement('div');
+      container.tabIndex = 0;
+      container.style.cssText = 'height:44px;overflow:auto';
+      container.innerHTML = '<div style="height:200px"></div>';
+      document.body.append(container);
+      const targets = [document.querySelector('button[data-film-chapter]')!, document.querySelector('a[data-chrome="skip-story"]')!, document.querySelector('#contact-name')!, container];
+      const exclusions = targets.map(target => ['Home', 'End'].map(key => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      }));
+      const stageEvent = new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true });
+      stage.dispatchEvent(stageEvent);
+      container.remove();
+      return { exclusions, stagePrevented: stageEvent.defaultPrevented };
+    });
+    expect(result.exclusions).toEqual([[false, false], [false, false], [false, false], [false, false]]);
+    expect(result.stagePrevented).toBe(true);
+    await expect(page.locator('[data-film-stage]')).toHaveAttribute('data-film-progress', '0.875');
+  });
+
+  test(`/${lang}/ chapter state follows scrolling and offer`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    await page.evaluate(() => {
+      const spacer = document.querySelector<HTMLElement>('[data-film-spacer]')!;
+      const start = window.scrollY + spacer.getBoundingClientRect().top;
+      window.scrollTo(0, start + (spacer.offsetHeight - innerHeight) * 0.68);
+    });
+    await expect(page.locator('[data-film-chapter="IV"]')).toHaveAttribute('aria-current', 'true');
+    await page.locator('[data-film-chrome] [data-chrome="contact"]').click();
+    await expect(page.locator('[data-film-chapter="V"]')).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('[data-film-chrome] [aria-live]')).toHaveCount(0);
+  });
+  test(`/${lang}/ film chapters seek and track the current act`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const chapters = page.locator('[data-film-chapter]');
+    await expect(chapters).toHaveCount(5);
+    await expect(chapters.nth(0)).toHaveAttribute('aria-current', 'true');
+    const stage = page.locator('[data-film-stage]');
+    for (const [index, act] of ['I', 'II', 'III', 'IV', 'V'].entries()) {
+      await chapters.nth(index).click();
+      await expect(chapters.nth(index)).toHaveAttribute('aria-current', 'true');
+      await expect(page.locator('[aria-current="true"][data-film-chapter]')).toHaveCount(1);
+      await expect(page.locator(`[data-act="${act}"]`)).toBeFocused();
+      const beatStart = await stage.evaluate((el, prefix) => JSON.parse((el as HTMLElement).dataset.beatMap!).beats.find((beat: { id: string }) => beat.id.startsWith(`${prefix}.`)).start, act);
+      await expect.poll(async () => Number(await stage.getAttribute('data-film-progress'))).toBe(beatStart);
+    }
+    await page.locator('[data-film-chrome] [data-chrome="contact"]').click();
+    await expect(page.locator('[data-offer-heading]')).toBeFocused();
+    await expect(chapters.nth(4)).toHaveAttribute('aria-current', 'true');
+  });
+  test(`/${lang}/ publishes scroll crossings and exactly one event per seek`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const stage = page.locator('[data-film-stage]');
+    await stage.evaluate(element => {
+      (window as any).transitions = [];
+      element.addEventListener('filmtransition', event => (window as any).transitions.push((event as CustomEvent).detail));
+    });
+    const scrollTo = async (fraction: number) => {
+      await page.evaluate(p => {
+        const spacer = document.querySelector<HTMLElement>('[data-film-spacer]')!;
+        const start = window.scrollY + spacer.getBoundingClientRect().top;
+        window.scrollTo(0, start + (spacer.offsetHeight - innerHeight) * p);
+      }, fraction);
+      await expect.poll(async () => Number(await stage.getAttribute('data-film-progress'))).toBeCloseTo(fraction, 2);
+      await expect(stage).toHaveAttribute('data-film-settled', 'true');
+    };
+    const boundaries = await stage.evaluate(element => JSON.parse((element as HTMLElement).dataset.beatMap!).beats.slice(1).filter((beat: { start: number }) => beat.start <= 0.8).map((beat: { id: string; start: number }) => ({ type: 'beat-crossed', beat: beat.id, direction: 'forward', progress: beat.start })));
+    await scrollTo(0.8);
+    expect(await page.evaluate(() => (window as any).transitions)).toEqual(boundaries);
+    await page.evaluate(() => { (window as any).transitions = []; });
+    await scrollTo(0);
+    expect(await page.evaluate(() => (window as any).transitions)).toEqual(boundaries.reverse().map((event: object) => ({ ...event, direction: 'backward' })));
+    await page.evaluate(() => { (window as any).transitions = []; });
+    const from = Number(await stage.getAttribute('data-film-progress'));
+    await stage.evaluate(element => element.dispatchEvent(new CustomEvent('filmseek', { detail: 'offer' })));
+    await stage.evaluate(element => element.dispatchEvent(new CustomEvent('filmseek', { detail: 'offer' })));
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => (window as any).transitions)).toEqual([
+      { type: 'seeked', from, to: 0.875 },
+      { type: 'seeked', from: 0.875, to: 0.875 },
+    ]);
+  });
+  test(`/${lang}/ reproduces the placeholder after scrolling forward and back`, async ({ page }) => {
+    await page.goto(`/${lang}/`);
+    await page.locator('[data-entry-start]').click();
+    const stage = page.locator('[data-film-stage]');
+    const visit = async (fraction: number) => {
+      await page.evaluate(p => {
+        const spacer = document.querySelector<HTMLElement>('[data-film-spacer]')!;
+        const start = window.scrollY + spacer.getBoundingClientRect().top;
+        window.scrollTo(0, start + (spacer.offsetHeight - innerHeight) * p);
+      }, fraction);
+      await expect.poll(async () => Number(await stage.getAttribute('data-film-progress'))).toBeCloseTo(fraction, 2);
+      await expect(stage).toHaveAttribute('data-film-settled', 'true');
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      return stage.evaluate(element => ({
+        progress: element.getAttribute('data-film-progress'),
+        image: element.querySelector('canvas')!.toDataURL(),
+        overlay: element.querySelector('[data-placeholder-overlay]')!.outerHTML,
+      }));
+    };
+    const first = await visit(0.35);
+    const overlay = stage.locator('[data-placeholder-overlay]');
+    await expect(overlay.locator('span')).toHaveText('2 / 6');
+    await expect(overlay.locator('div')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    expect(Number(await overlay.locator('div').evaluate(element => getComputedStyle(element).opacity))).toBeCloseTo(0.072, 3);
+    await visit(0.8);
+    await expect(overlay.locator('span')).toHaveText('5 / 6');
+    await expect(overlay.locator('div')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    expect(Number(await overlay.locator('div').evaluate(element => getComputedStyle(element).opacity))).toBeCloseTo(0.032, 3);
+    expect(await visit(0.35)).toEqual(first);
+  });
   test(`/${lang}/ offers an accessible entry before drawing and starts at boot`, async ({ page }) => {
     const requests: string[] = [];
     page.on('request', request => requests.push(request.url()));

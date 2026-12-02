@@ -67,7 +67,7 @@ async function activeInfo(page: Page) {
 for (const copy of LANGS) {
   test.describe(`/${copy.lang}/ static layout`, () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto(`/${copy.lang}/`);
+      await page.goto(`/${copy.lang}/privasi/`);
     });
 
     test('renders bars, credit line, projects link and footer in the page language', async ({ page }) => {
@@ -79,7 +79,7 @@ for (const copy of LANGS) {
       await expect(header.locator('[data-chrome="projects"]')).toHaveText(copy.projects);
       await expect(header.locator('[data-chrome="projects"]')).toHaveAttribute('href', `/${copy.lang}/#proyek`);
       await expect(page.locator('main#main')).toBeVisible();
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jujun Setiawan');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(copy.lang === 'id' ? 'Privasi' : 'Privacy');
       for (const sel of ['header.bar--top', 'footer.bar--bottom']) {
         const style = await page.locator(sel).evaluate((el) => {
           const cs = getComputedStyle(el);
@@ -90,14 +90,14 @@ for (const copy of LANGS) {
       }
     });
 
-    test('flag-gated hub items stay absent; the contact pill and section are on', async ({ page }) => {
+    test('flag-gated hub items stay absent; the contact pill links to home', async ({ page }) => {
       for (const key of ['skip-story', 'awards']) {
         await expect(page.locator(`[data-chrome="${key}"]`)).toHaveCount(0);
       }
-      // Story 2.1: `features.contact` is on, so the pill and the section render.
+      // On static pages, contact links back to the home contact section.
       await expect(page.locator('[data-chrome="contact"]')).toHaveCount(1);
       await expect(page.locator('[data-chrome="contact"]')).toHaveAttribute('href', `/${copy.lang}/#hubungi`);
-      await expect(page.locator('#hubungi')).toHaveCount(1);
+      await expect(page.locator('#hubungi')).toHaveCount(0);
       // The bars hold no hub items; the awards section in the content is Story 1.5's.
       for (const bar of ['header.bar--top', 'footer.bar--bottom']) {
         await expect(page.locator(bar)).not.toContainText(/Lewati Cerita|Skip Story/);
@@ -279,7 +279,7 @@ for (const size of SIZES) {
     for (const { lang } of LANGS) {
       test(`/${lang}/ has no horizontal scroll or clipped text, bars sized`, async ({ page }, testInfo) => {
         desktopProjectsOnly(testInfo);
-        await page.goto(`/${lang}/`);
+        await page.goto(`/${lang}/privasi/`);
         expect(await reflowProblems(page)).toEqual([]);
         const bars = await barHeights(page);
         const expected = expectedBarHeight(size.width, size.height);
@@ -299,7 +299,7 @@ for (const size of SIZES) {
 
     test('/id/ has no horizontal scroll or clipped text', async ({ page }, testInfo) => {
       desktopProjectsOnly(testInfo);
-      await page.goto('/id/');
+      await page.goto('/id/privasi/');
       await page.addStyleTag({ content: TEXT_SPACING_CSS });
       // The override really applies (0.12em of the 16px body text).
       expect(await page.locator('#main').evaluate((el) => getComputedStyle(el).letterSpacing)).toBe('1.92px');
@@ -319,7 +319,7 @@ test.describe('bars drop to 40px', () => {
       test.use({ viewport: vp });
       test('bottom bar is 40px; the top is 88px only in the two-row narrow bar', async ({ page }, testInfo) => {
         desktopProjectsOnly(testInfo);
-        await page.goto('/id/');
+        await page.goto('/id/privasi/');
         expect(await barHeights(page)).toEqual({ top: vp.width <= 360 ? 88 : 40, bottom: 40 });
       });
     });

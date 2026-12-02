@@ -1,12 +1,18 @@
 import { wireForm } from './adapters/form.ts';
 import { mountCanvas } from './adapters/canvas.ts';
+import { mountChrome } from './adapters/chrome.ts';
+import { mountKeyboard } from './adapters/keyboard.ts';
+import { mountOverlay } from './adapters/overlay.ts';
 import { mountScrollAdapter } from './adapters/scroll.ts';
+import { publishTransitions } from './adapters/transitions.ts';
 import { isBeatMap, totalWeight, type BeatMap } from './core/beat-map.ts';
 import { resolveCapability } from './core/capability.ts';
 import { isManifest } from './core/manifest-types.ts';
 import { createFilmStore } from './core/store.ts';
 import { buildTimeline } from './core/timeline.ts';
-import { describePlaceholderFrame } from './systems/sequence.ts';
+import { describeSequenceFrame } from './systems/sequence.ts';
+import { describeOverlayFrame } from './systems/overlays.ts';
+import { describeTransitions } from './systems/crossings.ts';
 
 export function mountIsland(root: Document) {
   const form = root.querySelector<HTMLFormElement>('#contact-form');
@@ -33,13 +39,17 @@ export function mountIsland(root: Document) {
   const view = root.defaultView;
   if (timeline && view) {
     const store = createFilmStore(timeline);
+    store.subscribeProgress(({ from, to, cause }) => {
+      publishTransitions(host, describeTransitions(timeline, from, to, cause));
+    });
     let canvas: ReturnType<typeof mountCanvas> | null = null;
+    let overlay: ReturnType<typeof mountOverlay> | null = null;
     const render = (state = store.getSnapshot()) => {
-      canvas?.render(describePlaceholderFrame(timeline.resolve(state.progress), state, {
-        stageWidth: host.clientWidth,
-        stageHeight: host.clientHeight,
-        dpr: view.devicePixelRatio || 1,
-      }));
+      const context = { timeline, state, time: 0, geometry: {
+        stageWidth: host.clientWidth, stageHeight: host.clientHeight, dpr: view.devicePixelRatio || 1,
+      } };
+      canvas?.render(describeSequenceFrame(context));
+      overlay?.render(describeOverlayFrame(context));
     };
     store.subscribe((state) => {
       host.dataset.filmProgress = String(state.progress);
@@ -57,6 +67,8 @@ export function mountIsland(root: Document) {
         host.dataset.filmSettled = String(update.settled);
       },
     });
+    const chrome = mountChrome(root, timeline, store, scroll);
+    mountKeyboard(root, host, destination => { chrome[destination](); });
     store.setTier(capability.tier);
     store.setMotion(capability.motion);
     root.documentElement.dataset.tier = capability.mode;
@@ -103,7 +115,11 @@ export function mountIsland(root: Document) {
       const activate = () => {
         dismiss();
         host.dataset.activated = '';
+        root.documentElement.dataset.filmActive = '';
+        root.querySelectorAll<HTMLElement>('[data-film-chrome]').forEach(element => { element.hidden = false; });
         canvas ??= mountCanvas(host);
+        overlay ??= mountOverlay(host);
+        render();
       };
       entry.querySelector<HTMLButtonElement>('[data-entry-start]')?.addEventListener('click', () => {
         activate();
@@ -128,7 +144,11 @@ export function mountIsland(root: Document) {
       bindSeek('[data-entry-skip]', skip > 0 ? timeline.beats[skip - 1]?.id : undefined, '[data-act-five]');
       bindSeek('[data-entry-contact]', timeline.startOf('offer') === null ? undefined : 'offer', '[data-offer-heading]');
     } else {
+      host.dataset.activated = '';
+      root.documentElement.dataset.filmActive = '';
+      root.querySelectorAll<HTMLElement>('[data-film-chrome]').forEach(element => { element.hidden = false; });
       canvas = mountCanvas(host);
+      overlay = mountOverlay(host);
       render();
     }
   }

@@ -38,4 +38,25 @@ describe('film store', () => {
     expect(store.seek('missing')).toBe(false);
     expect(store.getSnapshot()).toMatchObject({ progress: 0.5, cause: 'seek' });
   });
+
+  it('reports each progress action exactly once with its previous and clamped next progress', () => {
+    const store = createFilmStore(timeline);
+    const actions: unknown[] = [];
+    const unsubscribe = store.subscribeProgress(action => actions.push(action));
+    store.setProgress(2, 'scroll');
+    store.setAspect(2);
+    store.setTier('placeholder');
+    store.seek('II.1');
+    store.seek('II.1');
+    store.seek('missing');
+    store.setProgress(0, 'resume');
+    unsubscribe();
+    store.setProgress(1, 'scroll');
+    expect(actions).toEqual([
+      { from: 0, to: 1, cause: 'scroll' },
+      { from: 1, to: 0.5, cause: 'seek' },
+      { from: 0.5, to: 0.5, cause: 'seek' },
+      { from: 0.5, to: 0, cause: 'resume' },
+    ]);
+  });
 });

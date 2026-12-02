@@ -48,10 +48,10 @@ describe('static chrome feature flags', () => {
     const read = build('flags-off', { hubLinks: false, contact: false });
     for (const lang of ['id', 'en']) {
       const html = read(`${lang}/index.html`);
-      for (const key of FLAGGED) expect(chromeItem(html, key), `${lang}: ${key}`).toBe(false);
       // The bar holds no hub/contact items (the awards *section* below is content, Story 1.5).
       const bar = html.match(/<header class="bar bar--top[\s\S]*?<\/header>/)?.[0];
       expect(bar, `${lang}: top bar`).toBeDefined();
+      for (const key of FLAGGED) expect(chromeItem(bar!, key), `${lang}: ${key}`).toBe(false);
       expect(bar).not.toMatch(/Lewati Cerita|Skip Story|Penghargaan|>Awards<|Hubungi|>Contact</);
       expect(html).not.toContain('data-entry-contact');
       expect(html).not.toContain('id="hubungi"');
@@ -85,7 +85,7 @@ describe('static chrome feature flags', () => {
       expect(html).toMatch(
         /<a class="chrome-link" href="\/en\/" hreflang="en" lang="en"[^>]*>EN<span class="visually-hidden"> English<\/span><\/a>/,
       );
-      expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+      expect(html.match(/aria-current="true"/g)).toHaveLength(2);
     }
     // Story 1.5: the projects and awards sections list every content entry.
     const count = (collection: string) =>

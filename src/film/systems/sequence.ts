@@ -1,8 +1,9 @@
 import type { FilmSnapshot } from '../core/store.ts';
 import type { TimelineFrame } from '../core/timeline.ts';
 import { resolveViewport } from '../core/viewport.ts';
+import type { FrameSystem, StageGeometry } from './frame.ts';
+export type { StageGeometry } from './frame.ts';
 
-export interface StageGeometry { stageWidth: number; stageHeight: number; dpr: number }
 export interface PlaceholderDraw {
   color: string;
   frame: number;
@@ -39,3 +40,6 @@ export function describePlaceholderFrame(
     return null;
   }
 }
+
+export const describeSequenceFrame: FrameSystem<PlaceholderDraw | null> = ({ timeline, state, geometry }) =>
+  describePlaceholderFrame(timeline.resolve(state.progress), state, geometry);
