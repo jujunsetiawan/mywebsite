@@ -1,6 +1,7 @@
 import { wireForm } from './adapters/form.ts';
 import { mountCanvas } from './adapters/canvas.ts';
 import { mountChrome } from './adapters/chrome.ts';
+import { mountHolds } from './adapters/holds.ts';
 import { mountKeyboard } from './adapters/keyboard.ts';
 import { mountOverlay } from './adapters/overlay.ts';
 import { mountScrollAdapter } from './adapters/scroll.ts';
@@ -68,7 +69,8 @@ export function mountIsland(root: Document) {
       },
     });
     const chrome = mountChrome(root, timeline, store, scroll);
-    mountKeyboard(root, host, destination => { chrome[destination](); });
+    mountHolds(root, store, scroll);
+    mountKeyboard(root, host, destination => { chrome[destination](); }, () => store.getHolds().length > 0);
     store.setTier(capability.tier);
     store.setMotion(capability.motion);
     root.documentElement.dataset.tier = capability.mode;

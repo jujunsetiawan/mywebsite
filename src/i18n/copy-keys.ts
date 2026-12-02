@@ -27,6 +27,7 @@ export const COPY_KEYS = [
   'film.chapter-ending',
   'film.chapters',
   'film.controls',
+  'film.hold-close',
   'film.mute',
   'film.cc',
   'film.fullscreen',

@@ -1,0 +1,19 @@
+---
+import type { Locale } from '../content/schemas.ts';
+import type { HoldReason } from '../film/core/store.ts';
+import { t } from '../i18n/copy.ts';
+
+interface Props {
+  lang: Locale;
+  reason: HoldReason;
+  label?: string;
+}
+
+const { lang, reason, label } = Astro.props;
+const close = await t('film.hold-close', lang);
+---
+
+<section class="hold-panel" data-hold-panel={reason} tabindex="-1" hidden aria-label={label ?? reason}>
+  <button type="button" class="hold-close" data-hold-close>{close}</button>
+  <slot />
+</section>

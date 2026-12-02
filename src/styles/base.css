@@ -30,6 +30,7 @@ html {
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  overscroll-behavior: contain;
   scrollbar-width: none;
 }
 
@@ -308,6 +309,43 @@ a, button, input, textarea, select, [tabindex]:not([tabindex='-1']) {
   color: var(--ink-primary);
 }
 .film-entry-actions button { background: transparent; border: 1px solid currentColor; border-radius: var(--radius-pill); cursor: pointer; font: inherit; }
+
+/* ---------- Interactive hold panels (Story 3.7) ---------- */
+
+/* Fixed overlay between the chrome bars, with its own contained scroll. */
+.hold-panel {
+  position: fixed;
+  z-index: 15;
+  inset: var(--bar-h) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-gutter);
+  background: var(--surface-panel);
+  color: var(--ink-primary);
+}
+
+.hold-panel[hidden] { display: none; }
+
+.hold-panel:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px #000;
+}
+
+.hold-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-min-hit);
+  min-height: var(--space-min-hit);
+  padding: 8px 16px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-primary);
+  font: inherit;
+  cursor: pointer;
+}
 
 /* Film chrome is activated only after the entry dialog has been dismissed. */
 html[data-film-active] { --bar-h: clamp(40px, 10dvh, 96px); scroll-padding-block: var(--bar-h); }

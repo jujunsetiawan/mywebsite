@@ -10,12 +10,17 @@ export interface ScrollAdapterOptions {
 export interface ScrollAdapter {
   destroy(): void;
   scrollToProgress(progress: number): void;
+  pin(progress: number): void;
+  unpin(progress: number): void;
+  clearPin(): void;
 }
+
+const clamp = (value: number) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
 
 /** The only film module which observes or writes browser scroll state. */
 export function mountScrollAdapter(document: Document, options: ScrollAdapterOptions): ScrollAdapter {
   const view = document.defaultView;
-  if (!view) return { destroy: () => {}, scrollToProgress: () => {} };
+  if (!view) return { destroy: () => {}, scrollToProgress: () => {}, pin: () => {}, unpin: () => {}, clearPin: () => {} };
   let current = 0;
   let target = 0;
   let source: InputSource = null;
@@ -26,6 +31,9 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
   let resizing = false;
   let programmaticY: number | null = null;
   let lastViewportHeight = view.innerHeight || 1;
+  let pinned = false;
+  let pinnedProgress = 0;
+  let pinnedPosition = 0;
   const geometryAtMount = createScrollGeometry(options.totalWeight, lastViewportHeight);
 
   const geometry = () => {
@@ -61,8 +69,21 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     frame = view.requestAnimationFrame((time) => tick(time, cause, tickEpoch));
   };
 
+  const resnap = () => {
+    const { viewportHeight, start } = geometry();
+    lastViewportHeight = viewportHeight;
+    pinnedPosition = start + geometryAtMount.scrollFromProgress(pinnedProgress, viewportHeight);
+    if (Math.abs(view.scrollY - pinnedPosition) < 1) return;
+    view.scrollTo({ top: pinnedPosition, behavior: 'auto' });
+    programmaticY = view.scrollY;
+  };
+
   const publishScroll = () => {
     if (resizing) return;
+    if (pinned) {
+      resnap();
+      return;
+    }
     if (source === null && programmaticY !== null && Math.abs(view.scrollY - programmaticY) < 1) return;
     programmaticY = null;
     const { viewportHeight, start } = geometry();
@@ -87,26 +108,76 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     view.setTimeout(() => { resizing = false; }, 0);
   };
 
+  const pin = (progress: number) => {
+    view.cancelAnimationFrame(frame);
+    view.clearTimeout(resizeTimer);
+    frame = 0;
+    epoch += 1;
+    previousTime = 0;
+    resizing = false;
+    source = null;
+    const { viewportHeight, start } = geometry();
+    lastViewportHeight = viewportHeight;
+    pinnedProgress = clamp(progress);
+    current = pinnedProgress;
+    target = pinnedProgress;
+    pinned = true;
+    pinnedPosition = start + geometryAtMount.scrollFromProgress(pinnedProgress, viewportHeight);
+    view.scrollTo({ top: pinnedPosition, behavior: 'auto' });
+    programmaticY = view.scrollY;
+  };
+
+  const unpin = (progress: number) => {
+    if (!pinned) return;
+    pinned = false;
+    view.cancelAnimationFrame(frame);
+    view.clearTimeout(resizeTimer);
+    frame = 0;
+    epoch += 1;
+    previousTime = 0;
+    resizing = false;
+    source = null;
+    const { viewportHeight, start } = geometry();
+    lastViewportHeight = viewportHeight;
+    current = clamp(progress);
+    target = current;
+    view.scrollTo({ top: start + geometryAtMount.scrollFromProgress(current, viewportHeight), behavior: 'auto' });
+    programmaticY = view.scrollY;
+    options.onProgress({ progress: current, target: current, cause: 'resume', inputSource: null, settled: true });
+  };
+
   const noteWheel = () => { source = 'wheel'; };
   const noteTouch = () => { source = 'touch'; };
+  const isBodyOrStage = (target: EventTarget | null) => target === document.body || target === options.stage;
+  const blockHeldInput = (event: Event) => {
+    if (!pinned || !isBodyOrStage(event.target)) return;
+    event.preventDefault();
+  };
   const noteKey = (event: KeyboardEvent) => {
     if (
       !event.defaultPrevented &&
-      (event.target === document.body || event.target === options.stage) &&
+      isBodyOrStage(event.target) &&
       [' ', 'PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp'].includes(event.key)
     ) source = 'key';
   };
   const scheduleResume = () => {
     if ((view.innerHeight || 1) === lastViewportHeight) return;
-    resizing = true;
     view.clearTimeout(resizeTimer);
+    resizing = true;
+    if (pinned) {
+      const progress = pinnedProgress;
+      resizeTimer = view.setTimeout(() => { resizing = false; pin(progress); }, 120);
+      return;
+    }
     const progress = current;
     resizeTimer = view.setTimeout(() => publishResume(true, progress), 120);
   };
 
   view.addEventListener('scroll', publishScroll, { passive: true });
   view.addEventListener('wheel', noteWheel, { passive: true });
+  view.addEventListener('wheel', blockHeldInput, { passive: false });
   view.addEventListener('touchstart', noteTouch, { passive: true });
+  view.addEventListener('touchmove', blockHeldInput, { passive: false });
   view.addEventListener('keydown', noteKey);
   view.addEventListener('resize', scheduleResume);
   view.addEventListener('orientationchange', scheduleResume);
@@ -118,6 +189,7 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
 
   return {
     scrollToProgress(progress: number) {
+      pinned = false;
       view.cancelAnimationFrame(frame);
       view.clearTimeout(resizeTimer);
       frame = 0;
@@ -131,12 +203,19 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
       view.scrollTo({ top: start + geometryAtMount.scrollFromProgress(progress, viewportHeight), behavior: 'auto' });
       programmaticY = view.scrollY;
     },
+    pin,
+    unpin,
+    clearPin() {
+      pinned = false;
+    },
     destroy() {
     view.cancelAnimationFrame(frame);
     view.clearTimeout(resizeTimer);
     view.removeEventListener('scroll', publishScroll);
     view.removeEventListener('wheel', noteWheel);
+    view.removeEventListener('wheel', blockHeldInput);
     view.removeEventListener('touchstart', noteTouch);
+    view.removeEventListener('touchmove', blockHeldInput);
     view.removeEventListener('keydown', noteKey);
     view.removeEventListener('resize', scheduleResume);
     view.removeEventListener('orientationchange', scheduleResume);

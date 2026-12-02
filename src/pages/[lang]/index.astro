@@ -46,6 +46,7 @@ const entryContact = await t('entry.contact', lang);
 
 <StaticLayout lang={lang} title={title} description={description} jsonLd={jsonLd} path="">
   <FilmChrome lang={lang} contact={contact !== null} />
+  <div id="film-live" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
   <section class="film-entry" data-film-entry role="dialog" aria-labelledby="entry-title" aria-describedby="entry-instruction" tabindex="-1">
     <div class="film-entry-content">
       <p class="t-ui-caps">{entryEyebrow}</p>
