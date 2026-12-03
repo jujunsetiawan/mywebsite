@@ -6,6 +6,19 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 const monitorFrames = JSON.parse(readFileSync('public/film-frames/act-three.json', 'utf8')) as { frames: number[][][] };
 
+// These assertions exercise the legacy placeholder renderer and its ambient loop.
+test.beforeEach(async ({ page }) => {
+  await page.route(/\/(id|en)\/$/, async route => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace(/data-manifest="([^"]*)"/, (_match, encoded: string) => {
+      const manifest = JSON.parse(encoded.replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
+      const shots = manifest.shots.map(({ id, frameCount, authoringFps, monitorFrames, ambient }: any) => ({ id, frameCount, authoringFps, ...(monitorFrames ? { monitorFrames } : {}), ...(ambient ? { ambient } : {}) }));
+      return `data-manifest="${JSON.stringify({ schemaVersion: 1, mediaVersion: 'placeholder-v1', assetTier: 'placeholder', shots }).replaceAll('"', '&quot;')}"`;
+    });
+    await route.fulfill({ response, body: html });
+  });
+});
+
 // Serve the real film modules, exposing the existing store only in this browser fixture.
 async function useFilmFixture(page: Page, monitorLoop = false) {
   await page.route('**/_astro/index.astro*js', route => route.fulfill({ contentType: 'text/javascript', body: `
@@ -25,6 +38,7 @@ async function useFilmFixture(page: Page, monitorLoop = false) {
       const needle = 'const store = createFilmStore(timeline);';
       if (!source.includes(needle)) throw new Error('Film store fixture injection point missing');
       source = source.replace(needle, `${needle}\n    (window as any).__filmTestStore = store;`);
+      source = source.replaceAll('import.meta.env.DEV', 'false');
     }
     const body = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
     await route.fulfill({ contentType: 'text/javascript', body });

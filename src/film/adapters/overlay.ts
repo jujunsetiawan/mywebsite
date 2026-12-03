@@ -25,11 +25,11 @@ export function mountOverlay(stage: HTMLElement) {
     counter.textContent = description.counter;
     overlay.dataset.tint = description.tint;
     overlay.dataset.opacity = String(description.opacity);
-  }, renderMonitor(quad: Quad | null, dpr: number) {
+  }, renderMonitor(quad: Quad | null, dpr: number, fit: 'cover' | 'letterbox' = 'letterbox') {
     monitor.hidden = true;
     if (!quad || !monitor.textContent) return;
     try {
-      const viewport = resolveViewport({ frameWidth: 16, frameHeight: 9, stageWidth: stage.clientWidth, stageHeight: stage.clientHeight, dpr, fit: 'letterbox' });
+      const viewport = resolveViewport({ frameWidth: 16, frameHeight: 9, stageWidth: stage.clientWidth, stageHeight: stage.clientHeight, dpr, fit });
       const matrix = monitorMatrix(quad, viewport, 400, 225);
       if (!matrix) return;
       monitor.style.transform = `matrix3d(${matrix.join(',')})`;

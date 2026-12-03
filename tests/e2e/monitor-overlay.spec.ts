@@ -2,6 +2,21 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 const monitorFrames = JSON.parse(readFileSync('public/film-frames/act-three.json', 'utf8')) as { frames: number[][][] };
 
+// Exercise the legacy-manifest compatibility path explicitly. Streaming media
+// uses per-act /media metadata and has its own end-to-end coverage.
+test.beforeEach(async ({ page }) => {
+  await page.route(/\/(id|en)\/$/, async route => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace(/data-manifest="([^"]*)"/, (_match, encoded: string) => {
+      const manifest = JSON.parse(encoded.replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
+      const shots = manifest.shots.map(({ id, frameCount, authoringFps, monitorFrames, ambient }: any) => ({ id, frameCount, authoringFps, ...(monitorFrames ? { monitorFrames } : {}), ...(ambient ? { ambient } : {}) }));
+      const legacy = { schemaVersion: 1, mediaVersion: 'placeholder-v1', assetTier: 'placeholder', shots };
+      return `data-manifest="${JSON.stringify(legacy).replaceAll('"', '&quot;')}"`;
+    });
+    await route.fulfill({ response, body: html });
+  });
+});
+
 for (const lang of ['id', 'en']) {
   test(`${lang}: monitor loads on demand, follows seeks and has an accessible mirror`, async ({ page }) => {
     let requests = 0;

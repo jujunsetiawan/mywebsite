@@ -209,10 +209,16 @@ for (const lang of ['id', 'en'] as const) {
     test(`${pageUrl}: the footer privacy link is reachable by keyboard and opens ${url}`, async ({ page, browserName }) => {
       test.skip(browserName === 'webkit', 'Playwright WebKit does not Tab to links (layout-only coverage)');
       await page.goto(pageUrl);
+      const homeFilm = pageUrl === `/${lang}/`;
+      if (homeFilm) await page.locator('[data-entry-start]').click();
+      if (homeFilm && await page.locator('[data-hold-trigger="menu"]').isVisible()) {
+        await page.locator('[data-hold-trigger="menu"]').focus();
+        await page.keyboard.press('Enter');
+      }
       expect(await tabToFooterLink(page)).toBe(true);
       // The focused link's text is inside the viewport. (Its 44px hit area may
       // overhang the 40px bar by its invisible padding on short viewports.)
-      const text = await page.locator('footer a[data-chrome="privacy"]').evaluate((el) => {
+      const text = await page.locator(homeFilm ? '.film-scroll-controls a[data-chrome="privacy"]' : 'footer a[data-chrome="privacy"]').evaluate((el) => {
         const range = document.createRange();
         range.selectNodeContents(el);
         const r = range.getBoundingClientRect();

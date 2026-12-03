@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { useLegacyFilm } from './legacy-film-fixture.ts';
 
 async function showTools(page: Page) {
   const trigger = page.locator('[data-hold-trigger="menu"]');
@@ -255,6 +256,7 @@ test('preserves CC and active caption identity while translating metadata and mo
 });
 
 test('switching mid-film preserves scroll position and the visible monitor text', async ({ page }) => {
+  await useLegacyFilm(page);
   await page.goto('/id/');
   await page.locator('[data-entry-start]').click();
   const stage = page.locator('[data-film-stage]');

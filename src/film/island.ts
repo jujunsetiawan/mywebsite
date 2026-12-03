@@ -1,5 +1,7 @@
 import { wireForm } from './adapters/form.ts';
 import { mountCanvas } from './adapters/canvas.ts';
+import { createMediaPlayer, type DisplayFrame } from './adapters/media.ts';
+import { createDecoder } from './adapters/media-decoder.ts';
 import { mountChrome } from './adapters/chrome.ts';
 import { mountCaptions } from './adapters/captions.ts';
 import { mountHolds } from './adapters/holds.ts';
@@ -12,11 +14,13 @@ import type { FilmCopy } from './adapters/language-switch.ts';
 import { publishTransitions } from './adapters/transitions.ts';
 import { isBeatMap, totalWeight, type BeatMap } from './core/beat-map.ts';
 import { resolveCapability } from './core/capability.ts';
-import { isManifest, isMonitorFrames, type MonitorFrames } from './core/manifest-types.ts';
+import { isManifest, isMonitorFrames, type MonitorFrames, type MediaShot } from './core/manifest-types.ts';
+import { resolveViewport } from './core/viewport.ts';
 import { createFilmStore } from './core/store.ts';
 import { createFilmClock } from './core/clock.ts';
 import { buildTimeline } from './core/timeline.ts';
 import { describeSequenceFrame } from './systems/sequence.ts';
+import { planPreload } from './systems/preload.ts';
 import { describeOverlayFrame, selectMonitorQuad } from './systems/overlays.ts';
 import { describeTransitions } from './systems/crossings.ts';
 import { breatheQuad, describeAmbient } from './systems/ambient.ts';
@@ -57,6 +61,38 @@ export function mountIsland(root: Document) {
     clock.setPaused('visibility', true);
     let active = false;
     let animation = 0;
+    let player: ReturnType<typeof createMediaPlayer> | null = null;
+    let decoder: ReturnType<typeof createDecoder> | null = null;
+    let displayed: DisplayFrame | null = null;
+    let requested = '';
+    let requestFailed = false;
+    let disposed = false;
+    let hud: { destroy(): void } | null = null;
+    const mediaEnabled = assets.mediaVersion !== 'placeholder-v1';
+    const startMedia = () => {
+      if (!mediaEnabled || player) return;
+      const mediaStartedAt = view.performance.now();
+      decoder = createDecoder(() => new Worker(new URL('./adapters/media-decode.worker.ts', import.meta.url), { type: 'module' }),
+        bytes => createImageBitmap(new Blob([bytes], { type: 'image/avif' })));
+      const configuredCapacity = Number(host.dataset.decodedByteCapacity);
+      const capacity = Number.isSafeInteger(configuredCapacity) && configuredCapacity > 0 ? configuredCapacity : 64 * 1024 * 1024;
+      player = createMediaPlayer({ version: assets.mediaVersion, aspect: '16x9', tier: '540', capacity,
+        shotOrder: timeline.beats.flatMap(beat => beat.shots), fetcher: url => view.fetch(url), decode: bytes => decoder!.decode(bytes),
+        onStats: detail => host.dispatchEvent(new CustomEvent('filmmediastats', { detail, bubbles: true })) });
+      if (import.meta.env.DEV && new URLSearchParams(view.location.search).get('hud') === '1') {
+        const hudPlayer = player, hudDecoder = decoder;
+        void import('./adapters/media-hud.ts').then(({ mountMediaHud }) => {
+          if (!disposed) hud = mountMediaHud(view, hudPlayer, hudDecoder, mediaStartedAt);
+        });
+      }
+    };
+    view.addEventListener('pagehide', event => {
+      if (event.persisted) return;
+      disposed = true;
+      hud?.destroy();
+      player?.destroy();
+      decoder?.destroy();
+    });
     const monitorData = new Map<string, MonitorFrames | null>();
     const pending = new Set<string>();
     const render = (state = store.getSnapshot()) => {
@@ -65,6 +101,36 @@ export function mountIsland(root: Document) {
         stageWidth: host.clientWidth, stageHeight: host.clientHeight, dpr: view.devicePixelRatio || 1,
       } };
       const frame = timeline.resolve(state.progress);
+      if (mediaEnabled) {
+        if (!canvas || !player) return;
+        // The same asset can occur at different timeline positions with different windows.
+        const key = `${frame.shot.id}:${frame.frame}:${frame.position}`;
+        if (requested !== key) {
+          requested = key;
+          requestFailed = false;
+          const plan = planPreload(timeline, state.progress, '16x9');
+          void player.preload(plan, assets.shots);
+          void player.request({ shot: frame.shot as MediaShot, frame: frame.frame, position: frame.position }).then(result => {
+            if (requested !== key) return;
+            if (result && active) { displayed = result; render(); }
+            else requestFailed = true;
+          });
+        }
+        if (displayed) {
+          try {
+            const ready = displayed;
+            const displayedShot = assets.shots.find(shot => shot.id === ready.shot);
+            const ambient = displayedShot ? describeAmbient(displayedShot, context.time, state.motion) : undefined;
+            const geometry = resolveViewport({ frameWidth: ready.bitmap.width, frameHeight: ready.bitmap.height,
+              ...context.geometry, fit: 'cover' });
+            canvas.render({ ...geometry, bitmap: ready.bitmap, dpr: context.geometry.dpr, ambient }, () => {
+              overlay?.render(describeOverlayFrame(context));
+              overlay?.renderMonitor(ready.quad ? breatheQuad(ready.quad, ambient?.breath ?? 0) : null, context.geometry.dpr, 'cover');
+            });
+          } catch { /* Stage geometry can be unavailable while hidden. */ }
+        }
+        return;
+      }
       const url = frame.shot.monitorFrames;
       const quad = url ? selectMonitorQuad(frame, monitorData.get(url) ?? undefined) : null;
       const breath = describeAmbient(frame.shot, context.time, state.motion)?.breath ?? 0;
@@ -102,6 +168,7 @@ export function mountIsland(root: Document) {
       active = allowed;
       clock.setPaused('visibility', !allowed);
       canvas?.setPaused(!allowed);
+      if (!allowed) { player?.cancel(); requested = ''; }
       if (!allowed && animation) { view.cancelAnimationFrame(animation); animation = 0; }
       if (allowed) { render(); schedule(); }
     });
@@ -110,6 +177,7 @@ export function mountIsland(root: Document) {
       host.dataset.filmCause = state.cause;
       root.documentElement.dataset.motion = state.motion;
       offerPresentation?.toggleAttribute('data-active', host.hasAttribute('data-activated') && timeline.resolve(state.progress).beat === 'offer');
+      if (requestFailed) requested = '';
       render(state);
       schedule();
     });
@@ -207,6 +275,7 @@ export function mountIsland(root: Document) {
         root.documentElement.dataset.filmActive = '';
         root.querySelectorAll<HTMLElement>('[data-film-chrome]').forEach(element => { element.hidden = false; });
         canvas ??= mountCanvas(host);
+        startMedia();
         canvas.setPaused(!active);
         overlay ??= mountOverlay(host);
         render();
@@ -239,6 +308,7 @@ export function mountIsland(root: Document) {
       root.documentElement.dataset.filmActive = '';
       root.querySelectorAll<HTMLElement>('[data-film-chrome]').forEach(element => { element.hidden = false; });
       canvas = mountCanvas(host);
+      startMedia();
       canvas.setPaused(!active);
       overlay = mountOverlay(host);
       render();

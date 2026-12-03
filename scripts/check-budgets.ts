@@ -1,7 +1,7 @@
 // Runs all dist/ budget checks, the layer-import check, the i18n route check,
 // the SEO check and the Open Graph image check.
 // Usage: node scripts/check-budgets.ts  (Node native type stripping)
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSiteConfig } from '../config/load.ts';
@@ -13,6 +13,7 @@ import { checkOgDir, formatOg } from './checks/og.ts';
 import { checkSeoDir, formatSeo } from './checks/seo.ts';
 import { checkLayers, formatLayers } from './budgets/layer-imports.ts';
 import { checkStaticAssets, formatStaticAssets, listFiles } from './budgets/static-assets.ts';
+import { hudBundles } from './budgets/hud.ts';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(rootDir, 'dist');
@@ -41,6 +42,10 @@ const assets = checkStaticAssets(listFiles(distDir));
 console.log(formatStaticAssets(assets));
 console.log('');
 if (!assets.ok) failed = true;
+
+const hudFiles = hudBundles(listFiles(distDir).filter(file => file.path.endsWith('.js')).map(file => ({ path: file.path, content: readFileSync(path.join(distDir, file.path), 'utf8') })));
+console.log(`Production HUD exclusion: ${hudFiles.length ? `FAIL (${hudFiles.join(', ')})` : 'PASS'}`);
+if (hudFiles.length) failed = true;
 
 const violations = checkLayers(rootDir);
 console.log(formatLayers(violations));

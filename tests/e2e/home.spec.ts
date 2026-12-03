@@ -1,4 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { useLegacyFilm } from './legacy-film-fixture.ts';
+
+async function showFilmMenu(page: Page) {
+  const trigger = page.locator('[data-hold-trigger="menu"]');
+  if (await trigger.isVisible() && !(await page.locator('[data-hold-panel="menu"]').isVisible())) await trigger.click();
+}
 
 for (const lang of ['id', 'en'] as const) {
   test(`/${lang}/ full 4px focus halo is inside the expanded bar and scrollport`, async ({ page }) => {
@@ -50,6 +56,7 @@ for (const lang of ['id', 'en'] as const) {
   test(`/${lang}/ active film keeps the privacy link accessible`, async ({ page }) => {
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();
+    await showFilmMenu(page);
     const privacy = page.getByRole('link', { name: lang === 'id' ? 'Privasi' : 'Privacy', exact: true });
     await expect(privacy).toBeVisible();
     await expect(privacy).toHaveAttribute('href', `/${lang}/privasi/`);
@@ -146,6 +153,7 @@ for (const lang of ['id', 'en'] as const) {
   });
 
   test(`/${lang}/ film bars place navigation and tools in their specified regions`, async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 481 });
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();
     const top = page.locator('.film-bar--top');
@@ -153,15 +161,17 @@ for (const lang of ['id', 'en'] as const) {
     await expect(top.locator('[data-chrome="credit"]')).toHaveText(lang === 'id' ? 'Jun Studio mempersembahkan' : 'Jun Studio presents');
     for (const key of ['skip-story', 'projects', 'awards', 'contact']) await expect(top.locator(`[data-chrome="${key}"]`)).toHaveCount(1);
     await expect(bottom.locator('[data-film-chapter]')).toHaveCount(5);
-    for (const key of ['mute', 'cc', 'fullscreen', 'motion', 'tier', 'language']) await expect(bottom.locator(`[data-chrome="${key}"]`)).toHaveCount(1);
+    for (const key of ['mute', 'cc', 'fullscreen', 'motion', 'tier']) await expect(bottom.locator(`[data-chrome="${key}"]`)).toHaveCount(1);
+    await expect(bottom.locator('[data-film-language]')).toHaveCount(2);
     await expect(bottom.locator('[data-chrome="tier"]')).toHaveText('Cinematic / Lite');
   });
   test(`/${lang}/ film shortcuts, skip and deferred controls`, async ({ page }) => {
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();
+    await showFilmMenu(page);
     const stage = page.locator('[data-film-stage]');
-    const toolbar = page.locator('[data-film-chrome]');
-    for (const key of ['projects', 'awards', 'mute', 'fullscreen', 'motion', 'tier', 'language']) {
+    const toolbar = page.locator('.film-scroll-controls');
+    for (const key of ['projects', 'awards', 'mute', 'fullscreen', 'motion', 'tier']) {
       const control = toolbar.locator(`[data-chrome="${key}"]`);
       await expect(control).toHaveAttribute('aria-disabled', 'true');
       const before = await stage.getAttribute('data-film-progress');
@@ -188,10 +198,11 @@ for (const lang of ['id', 'en'] as const) {
   test(`/${lang}/ film chrome retains accessible chapter labels and hit areas`, async ({ page }) => {
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();
+    await showFilmMenu(page);
     const chapters = page.locator('[data-film-chapter]');
     await expect(chapters.nth(1)).toHaveAccessibleName(lang === 'id' ? 'Babak 2 dari 5: Sendiri' : 'Act 2 of 5: Alone');
     await expect(chapters.locator('[lang="ja"][aria-hidden="true"]')).toHaveCount(5);
-    for (const item of await page.locator('[data-film-chrome] .film-scroll-controls :is(button, a)').all()) {
+    for (const item of await page.locator('.film-scroll-controls :is(button, a)').all()) {
       const rect = await item.boundingBox();
       expect(rect!.width).toBeGreaterThanOrEqual(44);
       expect(rect!.height).toBeGreaterThanOrEqual(44);
@@ -239,12 +250,14 @@ for (const lang of ['id', 'en'] as const) {
       el.addEventListener('filmtransition', event => (window as any).chromeTransitions.push((event as CustomEvent).detail));
     });
     await page.evaluate(() => window.scrollTo(0, 1500));
+    await showFilmMenu(page);
     await page.locator('[data-film-chapter="III"]').click();
     const progress = await stage.getAttribute('data-film-progress');
     await page.waitForTimeout(250);
     await expect(stage).toHaveAttribute('data-film-progress', progress!);
     await page.evaluate(() => { (window as any).chromeTransitions = []; });
-    await page.locator('[data-film-chrome] [data-chrome="skip-story"]').click();
+    await showFilmMenu(page);
+    await page.locator('[data-chrome="skip-story"]').click();
     const events = await page.evaluate(() => (window as any).chromeTransitions);
     expect(events).toHaveLength(1);
     expect(events[0].type).toBe('seeked');
@@ -287,7 +300,8 @@ for (const lang of ['id', 'en'] as const) {
       window.scrollTo(0, start + (spacer.offsetHeight - innerHeight) * 0.68);
     });
     await expect(page.locator('[data-film-chapter="IV"]')).toHaveAttribute('aria-current', 'true');
-    await page.locator('[data-film-chrome] [data-chrome="contact"]').click();
+    await showFilmMenu(page);
+    await page.locator('.film-scroll-controls [data-chrome="contact"]').click();
     await expect(page.locator('[data-film-chapter="V"]')).toHaveAttribute('aria-current', 'true');
     await expect(page.locator('[data-film-chrome] [aria-live]')).toHaveCount(0);
   });
@@ -299,6 +313,7 @@ for (const lang of ['id', 'en'] as const) {
     await expect(chapters.nth(0)).toHaveAttribute('aria-current', 'true');
     const stage = page.locator('[data-film-stage]');
     for (const [index, act] of ['I', 'II', 'III', 'IV', 'V'].entries()) {
+      await showFilmMenu(page);
       await chapters.nth(index).click();
       await expect(chapters.nth(index)).toHaveAttribute('aria-current', 'true');
       await expect(page.locator('[aria-current="true"][data-film-chapter]')).toHaveCount(1);
@@ -306,7 +321,8 @@ for (const lang of ['id', 'en'] as const) {
       const beatStart = await stage.evaluate((el, prefix) => JSON.parse((el as HTMLElement).dataset.beatMap!).beats.find((beat: { id: string }) => beat.id.startsWith(`${prefix}.`)).start, act);
       await expect.poll(async () => Number(await stage.getAttribute('data-film-progress'))).toBe(beatStart);
     }
-    await page.locator('[data-film-chrome] [data-chrome="contact"]').click();
+    await showFilmMenu(page);
+    await page.locator('.film-scroll-controls [data-chrome="contact"]').click();
     await expect(page.locator('[data-offer-heading]')).toBeFocused();
     await expect(chapters.nth(4)).toHaveAttribute('aria-current', 'true');
   });
@@ -344,6 +360,7 @@ for (const lang of ['id', 'en'] as const) {
     ]);
   });
   test(`/${lang}/ reproduces the placeholder after scrolling forward and back`, async ({ page }) => {
+    await useLegacyFilm(page);
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();
     const stage = page.locator('[data-film-stage]');
@@ -374,6 +391,7 @@ for (const lang of ['id', 'en'] as const) {
     expect(await visit(0.35)).toEqual(first);
   });
   test(`/${lang}/ offers an accessible entry before drawing and starts at boot`, async ({ page }) => {
+    await useLegacyFilm(page);
     const requests: string[] = [];
     page.on('request', request => requests.push(request.url()));
     await page.addInitScript(() => {
@@ -668,8 +686,8 @@ for (const lang of ['id', 'en'] as const) {
     const headings = page.locator('h2.visually-hidden[tabindex="-1"]');
     await expect(headings).toHaveCount(6);
     await expect(headings).toContainText(lang === 'id'
-      ? ['Babak I dari 5: Mulai', 'Babak II dari 5: Sendiri', 'Babak III dari 5: Tegang', 'Babak IV dari 5: Berhasil', 'Babak V dari 5: Akhir', 'Offer']
-      : ['Act I of 5: Start', 'Act II of 5: Alone', 'Act III of 5: Tense', 'Act IV of 5: Success', 'Act V of 5: Ending', 'Offer']);
+      ? ['Babak I dari 5: Mulai', 'Babak II dari 5: Sendiri', 'Babak III dari 5: Tegang', 'Babak IV dari 5: Berhasil', 'Babak V dari 5: Akhir', 'Episode 2 · Sekuel']
+      : ['Act I of 5: Start', 'Act II of 5: Alone', 'Act III of 5: Tense', 'Act IV of 5: Success', 'Act V of 5: Ending', 'Episode 2 · The sequel']);
     expect(requests.some(url => /\/frames\//.test(url))).toBe(false);
   });
 

@@ -38,6 +38,7 @@ export const siteConfigSchema = z.strictObject({
   env: z.enum(SITE_ENVS),
   productionOrigin: origin,
   mediaBase: z.literal('/media'),
+  decodedByteCapacity: z.number().int().positive().optional(),
   analyticsToken: z.string().trim().min(1, 'must be a non-empty string or null').nullable(),
   contact,
   features: z.strictObject({

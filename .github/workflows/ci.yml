@@ -57,6 +57,9 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
 
+      - name: Install AVIF fixture encoder
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: E2E tests (Playwright)
         run: npm run test:e2e
 

@@ -19,6 +19,15 @@ const manifest = {
 };
 
 describe('timeline', () => {
+  it('assigns distinct sequence positions to repeated shots', () => {
+    const repeated = buildTimeline({ beats: [
+      { id: 'I.1', start: 0, end: 0.5, shotIds: ['one', 'two'] },
+      { id: 'I.2', start: 0.5, end: 1, shotIds: ['one'] },
+    ] } as any, manifest)!;
+    expect(repeated.resolve(0).position).toBe(0);
+    expect(repeated.resolve(0.5)).toMatchObject({ shot: manifest.shots[0], frame: 0, position: 5 });
+    expect(repeated.resolve(1).position).toBe(6);
+  });
   it('resolves beat boundaries, multi-shot allocation, and final inclusive frame', () => {
     const timeline = buildTimeline(map, manifest)!;
     expect(timeline.resolve(0)).toMatchObject({ act: 'I', beat: 'I.1', localT: 0, shot: manifest.shots[0], frame: 0 });

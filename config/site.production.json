@@ -2,6 +2,7 @@
     "env":  "production",
     "productionOrigin":  "https://jun-portfolio.jujunsetiawan10.workers.dev",
     "mediaBase":  "/media",
+    "decodedByteCapacity": 67108864,
     "analyticsToken":  null,
     "contact":  {
                     "endpoint":  "https://api.web3forms.com/submit",

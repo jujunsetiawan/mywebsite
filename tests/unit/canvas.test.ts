@@ -4,7 +4,7 @@ import { mountCanvas } from '../../src/film/adapters/canvas.ts';
 function fixture(contextAvailable = true) {
   const callbacks = new Map<number, FrameRequestCallback>();
   const listeners = new Map<string, () => void>();
-  const context = { fillStyle: '', font: '', fillRect: vi.fn(), fillText: vi.fn() };
+  const context = { fillStyle: '', font: '', fillRect: vi.fn(), fillText: vi.fn(), drawImage: vi.fn() };
   const canvas = {
     width: 0,
     height: 0,
@@ -30,6 +30,34 @@ function fixture(contextAvailable = true) {
   };
   return { adapter: mountCanvas(stage as unknown as HTMLElement), callbacks, listeners, context, canvas, view };
 }
+
+it('draws the bitmap using cover geometry in device pixels', () => {
+  const { adapter, callbacks, context } = fixture();
+  const bitmap = { width: 16, height: 9 } as ImageBitmap;
+  adapter.render({ bitmap, drawableWidth: 400, drawableHeight: 200, x: 0, y: -12.5, width: 200, height: 112.5, dpr: 2 });
+  callbacks.get(1)!(0);
+  expect(context.drawImage).toHaveBeenCalledWith(bitmap, 0, -25, 400, 225);
+});
+
+it('sizes the canvas on resize while no media frame is available', () => {
+  const { adapter, callbacks, listeners, canvas, view } = fixture();
+  (view as any).devicePixelRatio = 2;
+  listeners.get('resize')!();
+  callbacks.get(1)!(0);
+  expect(canvas).toMatchObject({ width: 400, height: 200, style: { width: '200px', height: '100px' } });
+  adapter.destroy();
+});
+
+it('preserves ambient grain and breathing on real bitmap frames', () => {
+  const { adapter, callbacks, context, canvas } = fixture();
+  const bitmap = { width: 16, height: 9 } as ImageBitmap;
+  adapter.render({ bitmap, drawableWidth: 400, drawableHeight: 200, x: 0, y: -12.5, width: 200, height: 112.5, dpr: 2,
+    ambient: { frame: 2, breath: 0.01, flashRequest: false } });
+  callbacks.get(1)!(0);
+  expect(context.drawImage).toHaveBeenCalledOnce();
+  expect(context.fillRect).toHaveBeenCalled();
+  expect(canvas.style.transform).toBe('scale(1.01)');
+});
 
 it('coalesces local draws into one paint with the latest backing dimensions', () => {
   const { adapter, callbacks, context, canvas, view } = fixture();

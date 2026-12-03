@@ -8,6 +8,8 @@ export interface TimelineFrame {
   localT: number;
   shot: ManifestShot;
   frame: number;
+  /** Ordinal frame in the timeline, including repeated shot occurrences. */
+  position: number;
 }
 
 const clamp = (value: number) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
@@ -40,6 +42,7 @@ function resolveFrame(beats: readonly ResolvedBeat[], progress: number): Timelin
   const localT = beat.end === beat.start ? 0 : clamp((progress - beat.start) / (beat.end - beat.start));
   const totalFrames = beat.shots.reduce((sum, shot) => sum + shot.frameCount, 0);
   let frameOffset = Math.min(totalFrames - 1, Math.floor(localT * totalFrames));
+  const position = beats.slice(0, beats.indexOf(beat)).reduce((sum, previous) => sum + previous.shots.reduce((n, shot) => n + shot.frameCount, 0), 0) + frameOffset;
   let shot = beat.shots[0]!;
   for (const candidate of beat.shots) {
     if (frameOffset < candidate.frameCount) {
@@ -48,5 +51,5 @@ function resolveFrame(beats: readonly ResolvedBeat[], progress: number): Timelin
     }
     frameOffset -= candidate.frameCount;
   }
-  return { act: beat.id.split('.')[0]!, beat: beat.id, localT, shot, frame: frameOffset };
+  return { act: beat.id.split('.')[0]!, beat: beat.id, localT, shot, frame: frameOffset, position };
 }
