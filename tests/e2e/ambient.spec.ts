@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
+const monitorFrames = JSON.parse(readFileSync('public/film-frames/act-three.json', 'utf8')) as { frames: number[][][] };
 
 // Serve the real film modules, exposing the existing store only in this browser fixture.
 async function useFilmFixture(page: Page, monitorLoop = false) {
@@ -27,6 +29,10 @@ async function useFilmFixture(page: Page, monitorLoop = false) {
     const body = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
     await route.fulfill({ contentType: 'text/javascript', body });
   });
+  await page.route('**/content/caption-pages.ts', async route => {
+    const source = await readFile(resolve('src/content/caption-pages.ts'), 'utf8');
+    await route.fulfill({ contentType: 'text/javascript', body: ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText });
+  });
 }
 
 test('reduced motion stays still at rest and while scrolling', async ({ page }) => {
@@ -41,6 +47,18 @@ test('reduced motion stays still at rest and while scrolling', async ({ page }) 
   await expect(canvas).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
   await page.waitForTimeout(100);
   const still = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  // The placeholder paints its scroll-driven frame index at the top left.
+  // Exclude that label when comparing the ambient grain across scroll positions.
+  const ambientPixels = () => canvas.evaluate((el: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas');
+    copy.width = el.width;
+    copy.height = el.height;
+    const context = copy.getContext('2d')!;
+    context.drawImage(el, 0, 0);
+    context.clearRect(0, 0, 64, 8);
+    return copy.toDataURL();
+  });
+  const ambientStill = await ambientPixels();
   await page.waitForTimeout(300);
   expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(still);
   for (const progress of [0.02, 0.04, 0.06]) {
@@ -51,8 +69,11 @@ test('reduced motion stays still at rest and while scrolling', async ({ page }) 
     await expect.poll(async () => Number(await stage.getAttribute('data-film-progress'))).toBeGreaterThan(progress - 0.005);
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(canvas).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
-    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(still);
+    await expect.poll(ambientPixels).toBe(ambientStill);
+    await page.waitForTimeout(300);
+    expect(await ambientPixels()).toBe(ambientStill);
   }
+  expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).not.toBe(still);
 });
 
 test('idle grain changes without changing film progress', async ({ page }) => {
@@ -134,7 +155,7 @@ test('overlapping hidden and off-viewport pauses resume only after both clear', 
 
 test('monitor and canvas commit the same active breath on every animation frame', async ({ page }) => {
   await useFilmFixture(page, true);
-  await page.addInitScript(() => {
+  await page.addInitScript(([cornerX, cornerY]) => {
     const raf = window.requestAnimationFrame;
     (window as any).breathSamples = [];
     window.requestAnimationFrame = callback => raf.call(window, time => {
@@ -146,18 +167,22 @@ test('monitor and canvas commit the same active breath on every animation frame'
       const scale = new DOMMatrixReadOnly(getComputedStyle(canvas).transform).a;
       const p = new DOMPoint(0, 0).matrixTransform(new DOMMatrixReadOnly(getComputedStyle(monitor).transform));
       const fit = Math.min(stage.clientWidth / 16, stage.clientHeight / 9);
-      const x = (stage.clientWidth - 16 * fit) / 2 + 0.25 * 16 * fit;
-      const y = (stage.clientHeight - 9 * fit) / 2 + 0.25 * 9 * fit;
+      const x = (stage.clientWidth - 16 * fit) / 2 + cornerX! * 16 * fit;
+      const y = (stage.clientHeight - 9 * fit) / 2 + cornerY! * 9 * fit;
       const expectedX = stage.clientWidth / 2 + (x - stage.clientWidth / 2) * scale;
       const expectedY = stage.clientHeight / 2 + (y - stage.clientHeight / 2) * scale;
       (window as any).breathSamples.push({ scale, error: Math.hypot(p.x / p.w - expectedX, p.y / p.w - expectedY) });
     });
-  });
+  }, monitorFrames.frames[0]![0]!);
   await page.goto('/en/');
   await page.locator('[data-entry-start]').click();
   await page.locator('[data-film-stage]').evaluate(el => el.dispatchEvent(new CustomEvent('filmseek', { detail: 'III.1' })));
   await expect(page.locator('.terminal-screen')).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as any).breathSamples.length)).toBeGreaterThan(12);
+  await expect.poll(() => page.evaluate(() => {
+    const scales = ((window as any).breathSamples as { scale: number }[]).map(sample => sample.scale);
+    return Math.max(...scales) - Math.min(...scales);
+  })).toBeGreaterThan(0.001);
   const samples = await page.evaluate(() => (window as any).breathSamples as { scale: number; error: number }[]);
   expect(Math.max(...samples.map(sample => sample.scale)) - Math.min(...samples.map(sample => sample.scale))).toBeGreaterThan(0.001);
   expect(Math.max(...samples.map(sample => sample.error))).toBeLessThan(0.1);

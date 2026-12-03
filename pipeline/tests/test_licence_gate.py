@@ -113,7 +113,12 @@ class YamlSubsetTest(unittest.TestCase):
                 # Fonts may also be OFL-1.1 (same rule as the gate's ALLOWED_LICENCES_BY_KIND).
                 allowed = lg.ALLOWED_LICENCES | lg.ALLOWED_LICENCES_BY_KIND.get(entry.get("kind"), set())
                 self.assertIn(entry["licence"], allowed)
-                self.assertTrue(str(entry["proof"]).startswith(("https://", "pipeline/")))
+                proof = str(entry["proof"])
+                if proof.startswith("content/"):
+                    self.assertEqual(entry["licence"], "original")
+                    self.assertTrue((REPO_ROOT / proof).is_file(), proof)
+                else:
+                    self.assertTrue(proof.startswith(("https://", "pipeline/")), proof)
 
     def test_scalars_lists_comments(self):
         data = lg.parse_yaml_subset(

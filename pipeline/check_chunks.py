@@ -51,6 +51,7 @@ from lib import toolchain as tc  # noqa: E402
 
 PROG = "check_chunks.py"
 DEFAULT_VERSION_DIR = PIPELINE_DIR / "out" / shot.MEDIA_VERSION
+VALID_TIERS = {"16x9": ("1080", "720", "540"), "9x16": ("720", "540")}
 
 
 class ConfigError(Exception):
@@ -133,9 +134,9 @@ def collect(root: Path, manifest) -> tuple[list[tuple[str, bytes, tuple[int, int
                 for entry in variant["tiers"]:
                     tier = entry["tier"]
                     shot.check_segment(aspect, tier)
-                    if tier not in shot.TIERS_BY_ASPECT[aspect]:
+                    if tier not in VALID_TIERS[aspect]:
                         raise ConfigError(f"tier {tier} not allowed for aspect {aspect} "
-                                          f"(allowed: {' | '.join(shot.TIERS_BY_ASPECT[aspect])})")
+                                          f"(allowed: {' | '.join(VALID_TIERS[aspect])})")
                     where = f"shot {shot_id} aspect {aspect} tier {tier}"
                     expected = (_int(entry["width"], f"{where} width"), _int(entry["height"], f"{where} height"))
                     chunks: list[bytes | None] = []
@@ -181,6 +182,30 @@ def collect(root: Path, manifest) -> tuple[list[tuple[str, bytes, tuple[int, int
                             continue
                         jobs.append((label, chunk[offset:end], expected))
                         counts[f"{aspect}/{tier}"] = counts.get(f"{aspect}/{tier}", 0) + 1
+        for kind, entry in ([('bench', manifest['bench'])] if 'bench' in manifest else []) + [
+            (f"ambient {clip.get('id', '?')}", clip) for clip in manifest.get('ambientClips', [])
+        ]:
+            url = entry['url']
+            parts = url.split('/')
+            if len(parts) < 2 or parts[0] != media_version or any(p in ('', '.', '..') for p in parts):
+                raise ConfigError(f"{kind}: invalid versioned URL {url!r}")
+            path = root.joinpath(*parts[1:])
+            if not path.is_file():
+                failures.append(f"{kind}: missing ({path})")
+                continue
+            data = path.read_bytes()
+            if len(data) != _int(entry['totalBytes'], f'{kind} totalBytes'):
+                failures.append(f"{kind}: chunk size {len(data)} differs from manifest {entry['totalBytes']}")
+            expected = shot.tier_size('16x9', '720' if kind == 'bench' else '540')
+            for index, sl in enumerate(entry['slices']):
+                offset = _int(sl['offset'], f'{kind} slice offset')
+                length = _int(sl['length'], f'{kind} slice length')
+                label = f'{kind} frame {index}'
+                if offset < 0 or length <= 0 or offset + length > len(data):
+                    failures.append(f'{label}: slice outside chunk')
+                    continue
+                jobs.append((label, data[offset:offset + length], expected))
+                counts[kind] = counts.get(kind, 0) + 1
     except (KeyError, TypeError, AttributeError) as exc:
         raise ConfigError(f"malformed manifest or frame data: {type(exc).__name__}: {exc}") from None
     except shot.ShotError as exc:

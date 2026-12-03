@@ -1,13 +1,782 @@
 {
-  "schemaVersion": 1,
-  "mediaVersion": "placeholder-v1",
-  "assetTier": "placeholder",
-  "shots": [
-    { "id": "act-one", "frameCount": 1, "authoringFps": 24, "ambient": { "id": "grain", "frameCount": 8, "fps": 6, "breathAmplitude": 0.006, "breathFrequency": 0.12 } },
-    { "id": "act-two", "frameCount": 1, "authoringFps": 24 },
-    { "id": "act-three", "frameCount": 3, "authoringFps": 24, "monitorFrames": "/film-frames/act-three.json" },
-    { "id": "act-four", "frameCount": 1, "authoringFps": 24 },
-    { "id": "act-five", "frameCount": 1, "authoringFps": 24 },
-    { "id": "offer", "frameCount": 1, "authoringFps": 24 }
+ "schemaVersion": 1,
+ "mediaVersion": "test-2026-12-03-v6",
+ "assetTier": "placeholder",
+ "shots": [
+  {
+   "id": "act-one",
+   "act": "I",
+   "frameCount": 24,
+   "authoringFps": 24,
+   "chunkSize": 72,
+   "chunkCount": 1,
+   "urlPattern": "<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin",
+   "aspects": [
+    {
+     "aspect": "16x9",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "1080",
+       "width": 1920,
+       "height": 1080,
+       "totalBytes": 108345,
+       "chunkBytes": [
+        108345
+       ]
+      },
+      {
+       "tier": "720",
+       "width": 1280,
+       "height": 720,
+       "totalBytes": 82139,
+       "chunkBytes": [
+        82139
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 960,
+       "height": 540,
+       "totalBytes": 66864,
+       "chunkBytes": [
+        66864
+       ]
+      }
+     ]
+    },
+    {
+     "aspect": "9x16",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "720",
+       "width": 720,
+       "height": 1280,
+       "totalBytes": 87920,
+       "chunkBytes": [
+        87920
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 540,
+       "height": 960,
+       "totalBytes": 70267,
+       "chunkBytes": [
+        70267
+       ]
+      }
+     ]
+    }
+   ],
+   "plates": {
+    "16x9": "test-2026-12-03-v6/act-one/16x9/plate.avif",
+    "9x16": "test-2026-12-03-v6/act-one/9x16/plate.avif"
+   },
+   "liteLayers": {
+    "16x9": [
+     "test-2026-12-03-v6/act-one/16x9/lite-room.png",
+     "test-2026-12-03-v6/act-one/16x9/lite-glass.png",
+     "test-2026-12-03-v6/act-one/16x9/lite-city.png",
+     "test-2026-12-03-v6/act-one/16x9/lite-sky.png"
+    ],
+    "9x16": [
+     "test-2026-12-03-v6/act-one/9x16/lite-room.png",
+     "test-2026-12-03-v6/act-one/9x16/lite-glass.png",
+     "test-2026-12-03-v6/act-one/9x16/lite-city.png",
+     "test-2026-12-03-v6/act-one/9x16/lite-sky.png"
+    ]
+   },
+   "flashMarkers": [],
+   "ambient": {
+    "id": "grain",
+    "frameCount": 8,
+    "fps": 6,
+    "breathAmplitude": 0.006,
+    "breathFrequency": 0.12
+   },
+   "flashCues": [
+    "lightning"
+   ]
+  },
+  {
+   "id": "act-two",
+   "act": "II",
+   "frameCount": 24,
+   "authoringFps": 24,
+   "chunkSize": 72,
+   "chunkCount": 1,
+   "urlPattern": "<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin",
+   "aspects": [
+    {
+     "aspect": "16x9",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "1080",
+       "width": 1920,
+       "height": 1080,
+       "totalBytes": 91023,
+       "chunkBytes": [
+        91023
+       ]
+      },
+      {
+       "tier": "720",
+       "width": 1280,
+       "height": 720,
+       "totalBytes": 68280,
+       "chunkBytes": [
+        68280
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 960,
+       "height": 540,
+       "totalBytes": 55211,
+       "chunkBytes": [
+        55211
+       ]
+      }
+     ]
+    },
+    {
+     "aspect": "9x16",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "720",
+       "width": 720,
+       "height": 1280,
+       "totalBytes": 74127,
+       "chunkBytes": [
+        74127
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 540,
+       "height": 960,
+       "totalBytes": 58524,
+       "chunkBytes": [
+        58524
+       ]
+      }
+     ]
+    }
+   ],
+   "plates": {
+    "16x9": "test-2026-12-03-v6/act-two/16x9/plate.avif",
+    "9x16": "test-2026-12-03-v6/act-two/9x16/plate.avif"
+   },
+   "liteLayers": {
+    "16x9": [
+     "test-2026-12-03-v6/act-two/16x9/lite-room.png",
+     "test-2026-12-03-v6/act-two/16x9/lite-glass.png",
+     "test-2026-12-03-v6/act-two/16x9/lite-city.png",
+     "test-2026-12-03-v6/act-two/16x9/lite-sky.png"
+    ],
+    "9x16": [
+     "test-2026-12-03-v6/act-two/9x16/lite-room.png",
+     "test-2026-12-03-v6/act-two/9x16/lite-glass.png",
+     "test-2026-12-03-v6/act-two/9x16/lite-city.png",
+     "test-2026-12-03-v6/act-two/9x16/lite-sky.png"
+    ]
+   },
+   "flashMarkers": [],
+   "flashCues": [
+    "alarm-pulse"
+   ]
+  },
+  {
+   "id": "act-three",
+   "act": "III",
+   "frameCount": 24,
+   "authoringFps": 24,
+   "chunkSize": 72,
+   "chunkCount": 1,
+   "urlPattern": "<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin",
+   "aspects": [
+    {
+     "aspect": "16x9",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "1080",
+       "width": 1920,
+       "height": 1080,
+       "totalBytes": 86315,
+       "chunkBytes": [
+        86315
+       ]
+      },
+      {
+       "tier": "720",
+       "width": 1280,
+       "height": 720,
+       "totalBytes": 65262,
+       "chunkBytes": [
+        65262
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 960,
+       "height": 540,
+       "totalBytes": 52772,
+       "chunkBytes": [
+        52772
+       ]
+      }
+     ]
+    },
+    {
+     "aspect": "9x16",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "720",
+       "width": 720,
+       "height": 1280,
+       "totalBytes": 70358,
+       "chunkBytes": [
+        70358
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 540,
+       "height": 960,
+       "totalBytes": 56063,
+       "chunkBytes": [
+        56063
+       ]
+      }
+     ]
+    }
+   ],
+   "plates": {
+    "16x9": "test-2026-12-03-v6/act-three/16x9/plate.avif",
+    "9x16": "test-2026-12-03-v6/act-three/9x16/plate.avif"
+   },
+   "liteLayers": {
+    "16x9": [
+     "test-2026-12-03-v6/act-three/16x9/lite-room.png",
+     "test-2026-12-03-v6/act-three/16x9/lite-glass.png",
+     "test-2026-12-03-v6/act-three/16x9/lite-city.png",
+     "test-2026-12-03-v6/act-three/16x9/lite-sky.png"
+    ],
+    "9x16": [
+     "test-2026-12-03-v6/act-three/9x16/lite-room.png",
+     "test-2026-12-03-v6/act-three/9x16/lite-glass.png",
+     "test-2026-12-03-v6/act-three/9x16/lite-city.png",
+     "test-2026-12-03-v6/act-three/9x16/lite-sky.png"
+    ]
+   },
+   "flashMarkers": [
+    12
+   ],
+   "monitorFrames": "/film-frames/act-three.json",
+   "flashCues": [
+    "intrusion-blink"
+   ]
+  },
+  {
+   "id": "act-four",
+   "act": "IV",
+   "frameCount": 24,
+   "authoringFps": 24,
+   "chunkSize": 72,
+   "chunkCount": 1,
+   "urlPattern": "<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin",
+   "aspects": [
+    {
+     "aspect": "16x9",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "1080",
+       "width": 1920,
+       "height": 1080,
+       "totalBytes": 99677,
+       "chunkBytes": [
+        99677
+       ]
+      },
+      {
+       "tier": "720",
+       "width": 1280,
+       "height": 720,
+       "totalBytes": 73743,
+       "chunkBytes": [
+        73743
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 960,
+       "height": 540,
+       "totalBytes": 59332,
+       "chunkBytes": [
+        59332
+       ]
+      }
+     ]
+    },
+    {
+     "aspect": "9x16",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "720",
+       "width": 720,
+       "height": 1280,
+       "totalBytes": 79282,
+       "chunkBytes": [
+        79282
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 540,
+       "height": 960,
+       "totalBytes": 62197,
+       "chunkBytes": [
+        62197
+       ]
+      }
+     ]
+    }
+   ],
+   "plates": {
+    "16x9": "test-2026-12-03-v6/act-four/16x9/plate.avif",
+    "9x16": "test-2026-12-03-v6/act-four/9x16/plate.avif"
+   },
+   "liteLayers": {
+    "16x9": [
+     "test-2026-12-03-v6/act-four/16x9/lite-room.png",
+     "test-2026-12-03-v6/act-four/16x9/lite-glass.png",
+     "test-2026-12-03-v6/act-four/16x9/lite-city.png",
+     "test-2026-12-03-v6/act-four/16x9/lite-sky.png"
+    ],
+    "9x16": [
+     "test-2026-12-03-v6/act-four/9x16/lite-room.png",
+     "test-2026-12-03-v6/act-four/9x16/lite-glass.png",
+     "test-2026-12-03-v6/act-four/9x16/lite-city.png",
+     "test-2026-12-03-v6/act-four/9x16/lite-sky.png"
+    ]
+   },
+   "flashMarkers": [],
+   "flashCues": [
+    "beacons"
+   ]
+  },
+  {
+   "id": "act-five",
+   "act": "V",
+   "frameCount": 24,
+   "authoringFps": 24,
+   "chunkSize": 72,
+   "chunkCount": 1,
+   "urlPattern": "<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin",
+   "aspects": [
+    {
+     "aspect": "16x9",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "1080",
+       "width": 1920,
+       "height": 1080,
+       "totalBytes": 116881,
+       "chunkBytes": [
+        116881
+       ]
+      },
+      {
+       "tier": "720",
+       "width": 1280,
+       "height": 720,
+       "totalBytes": 88982,
+       "chunkBytes": [
+        88982
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 960,
+       "height": 540,
+       "totalBytes": 71309,
+       "chunkBytes": [
+        71309
+       ]
+      }
+     ]
+    },
+    {
+     "aspect": "9x16",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "720",
+       "width": 720,
+       "height": 1280,
+       "totalBytes": 93424,
+       "chunkBytes": [
+        93424
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 540,
+       "height": 960,
+       "totalBytes": 74097,
+       "chunkBytes": [
+        74097
+       ]
+      }
+     ]
+    }
+   ],
+   "plates": {
+    "16x9": "test-2026-12-03-v6/act-five/16x9/plate.avif",
+    "9x16": "test-2026-12-03-v6/act-five/9x16/plate.avif"
+   },
+   "liteLayers": {
+    "16x9": [
+     "test-2026-12-03-v6/act-five/16x9/lite-room.png",
+     "test-2026-12-03-v6/act-five/16x9/lite-glass.png",
+     "test-2026-12-03-v6/act-five/16x9/lite-city.png",
+     "test-2026-12-03-v6/act-five/16x9/lite-sky.png"
+    ],
+    "9x16": [
+     "test-2026-12-03-v6/act-five/9x16/lite-room.png",
+     "test-2026-12-03-v6/act-five/9x16/lite-glass.png",
+     "test-2026-12-03-v6/act-five/9x16/lite-city.png",
+     "test-2026-12-03-v6/act-five/9x16/lite-sky.png"
+    ]
+   },
+   "flashMarkers": [],
+   "flashCues": [
+    "phone-glow"
+   ]
+  },
+  {
+   "id": "offer",
+   "act": "V",
+   "frameCount": 24,
+   "authoringFps": 24,
+   "chunkSize": 72,
+   "chunkCount": 1,
+   "urlPattern": "<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin",
+   "aspects": [
+    {
+     "aspect": "16x9",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "1080",
+       "width": 1920,
+       "height": 1080,
+       "totalBytes": 130824,
+       "chunkBytes": [
+        130824
+       ]
+      },
+      {
+       "tier": "720",
+       "width": 1280,
+       "height": 720,
+       "totalBytes": 100871,
+       "chunkBytes": [
+        100871
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 960,
+       "height": 540,
+       "totalBytes": 81083,
+       "chunkBytes": [
+        81083
+       ]
+      }
+     ]
+    },
+    {
+     "aspect": "9x16",
+     "frameCount": 24,
+     "tiers": [
+      {
+       "tier": "720",
+       "width": 720,
+       "height": 1280,
+       "totalBytes": 105767,
+       "chunkBytes": [
+        105767
+       ]
+      },
+      {
+       "tier": "540",
+       "width": 540,
+       "height": 960,
+       "totalBytes": 84148,
+       "chunkBytes": [
+        84148
+       ]
+      }
+     ]
+    }
+   ],
+   "plates": {
+    "16x9": "test-2026-12-03-v6/offer/16x9/plate.avif",
+    "9x16": "test-2026-12-03-v6/offer/9x16/plate.avif"
+   },
+   "liteLayers": {
+    "16x9": [
+     "test-2026-12-03-v6/offer/16x9/lite-room.png",
+     "test-2026-12-03-v6/offer/16x9/lite-glass.png",
+     "test-2026-12-03-v6/offer/16x9/lite-city.png",
+     "test-2026-12-03-v6/offer/16x9/lite-sky.png"
+    ],
+    "9x16": [
+     "test-2026-12-03-v6/offer/9x16/lite-room.png",
+     "test-2026-12-03-v6/offer/9x16/lite-glass.png",
+     "test-2026-12-03-v6/offer/9x16/lite-city.png",
+     "test-2026-12-03-v6/offer/9x16/lite-sky.png"
+    ]
+   },
+   "flashMarkers": [],
+   "flashCues": [
+    "crt-line"
+   ]
+  }
+ ],
+ "bench": {
+  "url": "test-2026-12-03-v6/bench/16x9/720/chunk-0000.bin",
+  "totalBytes": 11385,
+  "slices": [
+   {
+    "offset": 0,
+    "length": 4426
+   },
+   {
+    "offset": 4426,
+    "length": 3871
+   },
+   {
+    "offset": 8297,
+    "length": 3088
+   }
   ]
+ },
+ "ambientClips": [
+  {
+   "act": "I",
+   "id": "ambient-i",
+   "fps": 8,
+   "url": "test-2026-12-03-v6/ambient-i/16x9/540/chunk-0000.bin",
+   "totalBytes": 28039,
+   "slices": [
+    {
+     "offset": 0,
+     "length": 3614
+    },
+    {
+     "offset": 3614,
+     "length": 3582
+    },
+    {
+     "offset": 7196,
+     "length": 3551
+    },
+    {
+     "offset": 10747,
+     "length": 3575
+    },
+    {
+     "offset": 14322,
+     "length": 3525
+    },
+    {
+     "offset": 17847,
+     "length": 3529
+    },
+    {
+     "offset": 21376,
+     "length": 3426
+    },
+    {
+     "offset": 24802,
+     "length": 3237
+    }
+   ]
+  },
+  {
+   "act": "II",
+   "id": "ambient-ii",
+   "fps": 8,
+   "url": "test-2026-12-03-v6/ambient-ii/16x9/540/chunk-0000.bin",
+   "totalBytes": 22227,
+   "slices": [
+    {
+     "offset": 0,
+     "length": 3153
+    },
+    {
+     "offset": 3153,
+     "length": 2999
+    },
+    {
+     "offset": 6152,
+     "length": 2788
+    },
+    {
+     "offset": 8940,
+     "length": 2697
+    },
+    {
+     "offset": 11637,
+     "length": 2599
+    },
+    {
+     "offset": 14236,
+     "length": 2616
+    },
+    {
+     "offset": 16852,
+     "length": 2685
+    },
+    {
+     "offset": 19537,
+     "length": 2690
+    }
+   ]
+  },
+  {
+   "act": "III",
+   "id": "ambient-iii",
+   "fps": 8,
+   "url": "test-2026-12-03-v6/ambient-iii/16x9/540/chunk-0000.bin",
+   "totalBytes": 17775,
+   "slices": [
+    {
+     "offset": 0,
+     "length": 2540
+    },
+    {
+     "offset": 2540,
+     "length": 2488
+    },
+    {
+     "offset": 5028,
+     "length": 2487
+    },
+    {
+     "offset": 7515,
+     "length": 2395
+    },
+    {
+     "offset": 9910,
+     "length": 2283
+    },
+    {
+     "offset": 12193,
+     "length": 2069
+    },
+    {
+     "offset": 14262,
+     "length": 1885
+    },
+    {
+     "offset": 16147,
+     "length": 1628
+    }
+   ]
+  },
+  {
+   "act": "IV",
+   "id": "ambient-iv",
+   "fps": 8,
+   "url": "test-2026-12-03-v6/ambient-iv/16x9/540/chunk-0000.bin",
+   "totalBytes": 14714,
+   "slices": [
+    {
+     "offset": 0,
+     "length": 1539
+    },
+    {
+     "offset": 1539,
+     "length": 1429
+    },
+    {
+     "offset": 2968,
+     "length": 1595
+    },
+    {
+     "offset": 4563,
+     "length": 1794
+    },
+    {
+     "offset": 6357,
+     "length": 1902
+    },
+    {
+     "offset": 8259,
+     "length": 2054
+    },
+    {
+     "offset": 10313,
+     "length": 2175
+    },
+    {
+     "offset": 12488,
+     "length": 2226
+    }
+   ]
+  },
+  {
+   "act": "V",
+   "id": "ambient-v",
+   "fps": 8,
+   "url": "test-2026-12-03-v6/ambient-v/16x9/540/chunk-0000.bin",
+   "totalBytes": 19002,
+   "slices": [
+    {
+     "offset": 0,
+     "length": 2234
+    },
+    {
+     "offset": 2234,
+     "length": 2249
+    },
+    {
+     "offset": 4483,
+     "length": 2301
+    },
+    {
+     "offset": 6784,
+     "length": 2366
+    },
+    {
+     "offset": 9150,
+     "length": 2397
+    },
+    {
+     "offset": 11547,
+     "length": 2373
+    },
+    {
+     "offset": 13920,
+     "length": 2442
+    },
+    {
+     "offset": 16362,
+     "length": 2640
+    }
+   ]
+  }
+ ]
 }

@@ -46,6 +46,12 @@ describe('layer-import check on fixtures', () => {
 });
 
 describe('checkFile rules', () => {
+  it('rejects imports of CI-only manifest validation from src', () => {
+    const violations = checkFile('src/content/example.ts', "import { schema } from '../../scripts/manifest/schema.ts';");
+    expect(violations.map(v => v.rule)).toContain('src-no-manifest-scripts');
+    const absolute = checkFile('src/content/example.ts', "import '/scripts/manifest/schema.ts';");
+    expect(absolute.map(v => v.rule)).toContain('src-no-manifest-scripts');
+  });
   it('detects globalThis browser access but not ordinary object properties', () => {
     expect(checkFile('src/film/core/a.ts', 'globalThis.document.title')).toHaveLength(1);
     expect(checkFile('src/film/core/a.ts', 'obj.document; obj.globalThis.document;')).toEqual([]);

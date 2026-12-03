@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+const monitorFrames = JSON.parse(readFileSync('public/film-frames/act-three.json', 'utf8')) as { frames: number[][][] };
 
 for (const lang of ['id', 'en']) {
   test(`${lang}: monitor loads on demand, follows seeks and has an accessible mirror`, async ({ page }) => {
@@ -116,7 +118,7 @@ test('rotation preserves progress and projects the current frame into the letter
     });
     const scale = Math.min(data.width / 16, data.height / 9);
     const picture = { x: (data.width - 16 * scale) / 2, y: (data.height - 9 * scale) / 2, width: 16 * scale, height: 9 * scale };
-    const quad = [[0.25, 0.25], [0.75, 0.23], [0.74, 0.76], [0.26, 0.74]];
+    const quad = monitorFrames.frames[0]!;
     data.corners.forEach(([x, y], i) => {
       expect(Math.abs(x! - (picture.x + quad[i]![0]! * picture.width))).toBeLessThan(1);
       expect(Math.abs(y! - (picture.y + quad[i]![1]! * picture.height))).toBeLessThan(1);
@@ -159,8 +161,11 @@ test('scrolling through monitor frames and back restores the first frame placeme
     return { x: p.x / p.w, y: p.y / p.w, width: parent.clientWidth, height: parent.clientHeight };
   });
   const scale = Math.min(point.width / 16, point.height / 9);
-  expect(Math.abs(point.x - ((point.width - 16 * scale) / 2 + 0.26 * 16 * scale))).toBeLessThan(1);
-  expect(Math.abs(point.y - ((point.height - 9 * scale) / 2 + 0.24 * 9 * scale))).toBeLessThan(1);
+  const progress = Number(await stage.getAttribute('data-film-progress'));
+  const index = Math.floor(((progress - 3 / 8) / (2 / 8)) * monitorFrames.frames.length);
+  const corner = monitorFrames.frames[index]![0]!;
+  expect(Math.abs(point.x - ((point.width - 16 * scale) / 2 + corner[0]! * 16 * scale))).toBeLessThan(1);
+  expect(Math.abs(point.y - ((point.height - 9 * scale) / 2 + corner[1]! * 9 * scale))).toBeLessThan(1);
   await seekFirst();
   await expect.poll(() => monitor.evaluate(el => getComputedStyle(el).transform)).toBe(first);
 });

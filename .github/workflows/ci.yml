@@ -42,6 +42,12 @@ jobs:
       - name: Unit tests (Vitest)
         run: npm run test:unit
 
+      - name: Python generator tests
+        run: python3 -m unittest discover -s pipeline/tests -p 'test_testmedia.py'
+
+      - name: Validate media manifest
+        run: npm run manifest:check
+
       - name: Build
         run: npm run build
 

@@ -2,24 +2,65 @@ export type Point = [number, number];
 export type Quad = [Point, Point, Point, Point];
 export interface MonitorFrames { frames: Quad[] }
 export interface AmbientLoop { id: string; frameCount: number; fps: number; breathAmplitude: number; breathFrequency: number; flashCapable?: boolean }
+export type Aspect = '16x9' | '9x16';
+export type MediaTier = '1080' | '720' | '540';
+export type FlashCue = 'lightning' | 'alarm-pulse' | 'intrusion-blink' | 'beacons' | 'phone-glow' | 'crt-line';
+export interface MediaVariant { aspect: Aspect; frameCount: number; tiers: { tier: MediaTier; width: number; height: number; totalBytes: number; chunkBytes: number[] }[] }
+export interface MediaChunk { url: string; totalBytes: number; slices: { offset: number; length: number }[] }
 export interface ManifestShot { id: string; frameCount: number; authoringFps: number; monitorFrames?: string; ambient?: AmbientLoop }
-export interface Manifest { schemaVersion: 1; mediaVersion: string; assetTier: 'placeholder'; shots: ManifestShot[] }
+export interface MediaShot extends ManifestShot { act: string; chunkSize: 72; chunkCount: number; urlPattern: string; aspects: MediaVariant[]; plates: Record<Aspect, string>; liteLayers: Record<Aspect, string[]>; flashMarkers: number[]; flashCues?: FlashCue[] }
+export interface Manifest { schemaVersion: 1; mediaVersion: string; assetTier: 'placeholder'; shots: ManifestShot[]; bench?: MediaChunk; ambientClips?: (MediaChunk & { act: string; id: string; fps: number })[] }
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const positiveInt = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 
 export function isManifest(v: unknown): v is Manifest {
   if (!record(v) || v.schemaVersion !== 1 || typeof v.mediaVersion !== 'string' || v.assetTier !== 'placeholder' ||
-      !/^[a-z0-9][a-z0-9.-]*$/.test(v.mediaVersion) || !Array.isArray(v.shots) || !v.shots.length) return false;
+      !/^[a-z0-9][a-z0-9.-]*$/.test(v.mediaVersion) || v.mediaVersion === 'latest' || !Array.isArray(v.shots) || !v.shots.length ||
+      (v.bench !== undefined && !isMediaChunk(v.bench)) ||
+      (v.ambientClips !== undefined && (!Array.isArray(v.ambientClips) || !v.ambientClips.every(c => isMediaChunk(c) && record(c) && typeof c.act === 'string' && typeof c.id === 'string' && positiveInt(c.fps))))) return false;
   const ids = new Set<string>();
   for (const shot of v.shots) {
+    if (v.mediaVersion === 'placeholder-v1' && record(shot) &&
+        !['act', 'chunkSize', 'chunkCount', 'urlPattern', 'aspects', 'plates', 'liteLayers', 'flashMarkers', 'flashCues'].some(k => k in shot)) {
+      if (typeof shot.id !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(shot.id) || ids.has(shot.id) ||
+          !positiveInt(shot.frameCount) || !positiveInt(shot.authoringFps) ||
+          (shot.monitorFrames !== undefined && (typeof shot.monitorFrames !== 'string' || !/^\/film-frames\/[a-z0-9-]+\.json$/.test(shot.monitorFrames))) ||
+          (shot.ambient !== undefined && !isAmbientLoop(shot.ambient))) return false;
+      ids.add(shot.id);
+      continue;
+    }
     if (!record(shot) || typeof shot.id !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(shot.id) ||
         ids.has(shot.id) || !positiveInt(shot.frameCount) || !positiveInt(shot.authoringFps) ||
+        typeof shot.act !== 'string' || !/^[IVX]+$/.test(shot.act) || shot.chunkSize !== 72 || !positiveInt(shot.chunkCount) ||
+        shot.urlPattern !== '<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin' ||
+        !Array.isArray(shot.aspects) || !shot.aspects.every(isVariant) || !record(shot.plates) || !record(shot.liteLayers) ||
+        !['16x9', '9x16'].every(a => typeof (shot.plates as Record<string, unknown>)[a] === 'string' && Array.isArray((shot.liteLayers as Record<string, unknown>)[a]) && ((shot.liteLayers as Record<string, unknown>)[a] as unknown[]).every(p => typeof p === 'string')) ||
+        !Array.isArray(shot.flashMarkers) || !shot.flashMarkers.every(n => Number.isSafeInteger(n) && n >= 0 && n < (shot.frameCount as number)) ||
+        (shot.flashCues !== undefined && (!Array.isArray(shot.flashCues) || !shot.flashCues.every(c => ['lightning', 'alarm-pulse', 'intrusion-blink', 'beacons', 'phone-glow', 'crt-line'].includes(c)))) ||
         (shot.monitorFrames !== undefined && (typeof shot.monitorFrames !== 'string' || !/^\/film-frames\/[a-z0-9-]+\.json$/.test(shot.monitorFrames))) ||
         (shot.ambient !== undefined && !isAmbientLoop(shot.ambient))) return false;
     ids.add(shot.id);
+    for (const [aspect, tiers] of [['16x9', ['1080', '720', '540']], ['9x16', ['720', '540']]] as const) {
+      const matches = (shot.aspects as MediaVariant[]).filter(v => v.aspect === aspect);
+      if (matches.length !== 1 || matches[0]!.frameCount !== shot.frameCount ||
+          matches[0]!.tiers.length !== tiers.length ||
+          !tiers.every(t => matches[0]!.tiers.filter(entry => entry.tier === t && entry.chunkBytes.length === shot.chunkCount).length === 1) ||
+          ((shot.liteLayers as Record<string, unknown[]>)[aspect] ?? []).length !== 4) return false;
+    }
   }
   return true;
+}
+
+function isMediaChunk(value: unknown): value is MediaChunk {
+  return record(value) && typeof value.url === 'string' && positiveInt(value.totalBytes) && Array.isArray(value.slices) &&
+    value.slices.length > 0 && value.slices.every(s => record(s) && Number.isSafeInteger(s.offset) && (s.offset as number) >= 0 && positiveInt(s.length));
+}
+
+function isVariant(value: unknown): value is MediaVariant {
+  return record(value) && (value.aspect === '16x9' || value.aspect === '9x16') && positiveInt(value.frameCount) &&
+    Array.isArray(value.tiers) && value.tiers.every(t => record(t) && ['1080', '720', '540'].includes(t.tier as string) &&
+      positiveInt(t.width) && positiveInt(t.height) && positiveInt(t.totalBytes) && Array.isArray(t.chunkBytes) && t.chunkBytes.every(positiveInt));
 }
 
 function isAmbientLoop(value: unknown): value is AmbientLoop {

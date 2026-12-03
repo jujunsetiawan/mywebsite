@@ -272,9 +272,9 @@ class MediaPathTest(unittest.TestCase):
         self.assertIn("'4x3'", str(ctx.exception))
         self.assertIn("16x9 | 9x16", str(ctx.exception))
         with self.assertRaises(shot.ShotError) as ctx:
-            shot.tier_size("16x9", "540")
-        self.assertIn("'540'", str(ctx.exception))
-        self.assertIn("1080 | 720", str(ctx.exception))
+            shot.tier_size("16x9", "360")
+        self.assertIn("'360'", str(ctx.exception))
+        self.assertIn("1080 | 720 | 540", str(ctx.exception))
         with self.assertRaises(shot.ShotError):
             shot.chunk_filename(10000)
 
@@ -282,6 +282,10 @@ class MediaPathTest(unittest.TestCase):
         self.assertEqual(shot.TIERS_BY_ASPECT, {"16x9": ("1080", "720"), "9x16": ("720",)})
         self.assertEqual(shot.tier_size("16x9", "720"), (1280, 720))
         self.assertEqual(shot.tier_size("9x16", "720"), (720, 1280))
+
+    def test_540_tier_sizes_for_both_aspects(self):
+        self.assertEqual(shot.tier_size("16x9", "540"), (960, 540))
+        self.assertEqual(shot.tier_size("9x16", "540"), (540, 960))
 
 
 class QuadTest(unittest.TestCase):

@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { validateManifest } from '../../scripts/manifest/schema.ts';
+import committed from '../../content/asset-manifest.json';
+
+const variant = (aspect: string, tiers: string[]) => ({ aspect, frameCount: 24, tiers: tiers.map(tier => ({ tier, width: aspect === '16x9' ? ({ '1080': 1920, '720': 1280, '540': 960 } as Record<string, number>)[tier] : ({ '720': 720, '540': 540 } as Record<string, number>)[tier], height: aspect === '16x9' ? Number(tier) : ({ '720': 1280, '540': 960 } as Record<string, number>)[tier], totalBytes: 10, chunkBytes: [10] })) });
+const manifest = () => ({ schemaVersion: 1, mediaVersion: 'test-2026-12-02', assetTier: 'placeholder', shots: [{ id: 'act-one', act: 'I', frameCount: 24, authoringFps: 24, chunkSize: 72, chunkCount: 1, urlPattern: '<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin', aspects: [variant('16x9', ['1080', '720', '540']), variant('9x16', ['720', '540'])], plates: { '16x9': 'test-2026-12-02/act-one/16x9/plate.avif', '9x16': 'test-2026-12-02/act-one/9x16/plate.avif' }, liteLayers: { '16x9': ['room', 'glass', 'city', 'sky'].map(x => `test-2026-12-02/act-one/16x9/lite-${x}.png`), '9x16': ['room', 'glass', 'city', 'sky'].map(x => `test-2026-12-02/act-one/9x16/lite-${x}.png`) }, flashMarkers: [] }] });
+const bareManifest = manifest;
+const completeManifest = () => ({ ...bareManifest(), bench: { url: 'test-2026-12-02/bench/16x9/720/chunk-0000.bin', totalBytes: 2, slices: [{ offset: 0, length: 2 }] }, ambientClips: [{ act: 'I', id: 'ambient-i', fps: 8, url: 'test-2026-12-02/ambient-i/16x9/540/chunk-0000.bin', totalBytes: 2, slices: [{ offset: 0, length: 2 }] }] });
+const beats = [{ id: 'I.1', shotIds: ['act-one'] }];
+
+describe('manifest validation', () => {
+  it('rejects auxiliary aliases to shot assets and mismatched beat acts', () => {
+    const m = completeManifest();
+    m.bench.url = 'test-2026-12-02/act-one/16x9/720/chunk-0000.bin';
+    expect(validateManifest(m, [{ id: 'II.1', shotIds: ['act-one'] }]).errors.join(' ')).toMatch(/act|beat/i);
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/auxiliary|bench/i);
+  });
+  it('requires a benchmark and one ambient clip for each represented act', () => {
+    const m = structuredClone(committed);
+    const { bench: _bench, ...withoutBench } = m;
+    expect(validateManifest(withoutBench, beats).errors.join(' ')).toMatch(/bench/i);
+    m.ambientClips = m.ambientClips.filter(clip => clip.act !== 'III');
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/ambient.*III/i);
+  });
+  it('accepts complete media and counts requests', () => {
+    const result = validateManifest(completeManifest(), beats);
+    expect(result.errors).toEqual([]);
+    expect(result.counts['16x9/1080']).toBeGreaterThan(1);
+  });
+  it('reports missing and orphan shots', () => {
+    expect(validateManifest(manifest(), [{ id: 'II.1', shotIds: ['missing'] }]).errors.join(' ')).toMatch(/missing.*act-one|act-one.*missing/);
+  });
+  it('reports missing plates and layers with beat and aspect', () => {
+    const m = manifest(); m.shots[0]!.plates['16x9'] = '';
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/I\.1.*16x9/);
+  });
+  it('reports a missing Lite layer with beat and aspect', () => {
+    const m = completeManifest();
+    m.shots[0]!.liteLayers['9x16'].pop();
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/I\.1.*9x16.*Lite/);
+  });
+  it('counts all fixed objects and deduplicates frame data for a shared act', () => {
+    const m = completeManifest();
+    const first = m.shots[0]!;
+    m.shots.push({ ...structuredClone(first), id: 'second', plates: { '16x9': first.plates['16x9'].replace('/act-one/', '/second/'), '9x16': first.plates['9x16'].replace('/act-one/', '/second/') }, liteLayers: { '16x9': first.liteLayers['16x9'].map(p => p.replace('/act-one/', '/second/')), '9x16': first.liteLayers['9x16'].map(p => p.replace('/act-one/', '/second/')) } });
+    const result = validateManifest(m, [{ id: 'I.1', shotIds: ['act-one', 'second'] }]);
+    expect(result.errors).toEqual([]);
+    expect(result.counts['16x9/720']).toBe(16);
+  });
+  it('rejects flash markers outside the shot', () => {
+    const m = manifest(); (m.shots[0]!.flashMarkers as number[]).push(24);
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/24.*0.*23/);
+  });
+  it('rejects mismatched frame counts and chunk totals', () => {
+    const m = manifest(); m.shots[0]!.aspects[0]!.frameCount = 23;
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/frameCount/);
+  });
+  it('rejects request budgets over 150', () => {
+    const m = manifest(); m.shots[0]!.frameCount = 72 * 151; m.shots[0]!.chunkCount = 151;
+    for (const a of m.shots[0]!.aspects) { a.frameCount = 72 * 151; for (const t of a.tiers) { t.chunkBytes = Array(151).fill(10); t.totalBytes = 1510; } }
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/150/);
+  });
+  it('counts referenced bench and ambient chunks', () => {
+    const m = { ...manifest(), bench: { url: 'test-2026-12-02/bench/16x9/720/chunk-0000.bin', totalBytes: 2, slices: [{ offset: 0, length: 2 }] }, ambientClips: [{ act: 'I', id: 'ambient-i', fps: 8, url: 'test-2026-12-02/ambient-i/16x9/540/chunk-0000.bin', totalBytes: 2, slices: [{ offset: 0, length: 2 }] }] };
+    expect(validateManifest(m, beats).errors).toEqual([]);
+    expect(validateManifest(m, beats).counts['16x9/720']).toBe(validateManifest(manifest(), beats).counts['16x9/720']! + 2);
+  });
+  it('counts versioned per-act frame data and deduplicates shared auxiliary objects', () => {
+    const m = { ...manifest(), bench: { url: 'test-2026-12-02/frames/I.16x9.json', totalBytes: 2, slices: [{ offset: 0, length: 2 }] } };
+    expect(validateManifest(m, beats).counts['16x9/720']).toBe(validateManifest(manifest(), beats).counts['16x9/720']);
+  });
+  it('rejects paths with query strings and duplicate Lite layers', () => {
+    const m = manifest();
+    m.shots[0]!.plates['16x9'] += '?other=1';
+    m.shots[0]!.liteLayers['9x16'][1] = m.shots[0]!.liteLayers['9x16'][0]!;
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/plate/);
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/Lite/);
+  });
+  it('rejects plate and Lite paths outside the generated shot, aspect and file contracts', () => {
+    for (const path of ['test-2026-12-02/other/16x9/plate.avif', 'test-2026-12-02/act-one/9x16/plate.avif', 'test-2026-12-02/act-one/16x9/plate.png']) {
+      const m = completeManifest(); m.shots[0]!.plates['16x9'] = path;
+      expect(validateManifest(m, beats).errors.join(' ')).toMatch(/I\.1.*16x9.*plate/);
+    }
+    for (const path of ['test-2026-12-02/other/9x16/lite-room.png', 'test-2026-12-02/act-one/16x9/lite-room.png', 'test-2026-12-02/act-one/9x16/lite-unknown.png']) {
+      const m = completeManifest(); m.shots[0]!.liteLayers['9x16'][0] = path;
+      expect(validateManifest(m, beats).errors.join(' ')).toMatch(/I\.1.*9x16.*Lite/);
+    }
+  });
+  it('rejects monitor paths the runtime guard will refuse', () => {
+    for (const monitorFrames of ['', 'https://example.com/a.json', '/film-frames/../x.json']) {
+      const m = completeManifest(); Object.assign(m.shots[0]!, { monitorFrames });
+      expect(validateManifest(m, beats).errors.join(' ')).toMatch(/monitorFrames/);
+    }
+  });
+});

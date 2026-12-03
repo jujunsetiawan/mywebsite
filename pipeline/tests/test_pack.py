@@ -141,7 +141,7 @@ class PackTest(unittest.TestCase):
         with self.assertRaises(shot.ShotError):
             pack.build_frame_data("v", "II", "16x9", "s", [None] * 4, {"1080": slots})
         with self.assertRaises(shot.ShotError):
-            pack.build_frame_data("v", "II", "16x9", "s", [None] * 5, {"540": slots})
+            pack.build_frame_data("v", "II", "16x9", "s", [None] * 5, {"360": slots})
 
     def test_builders_reproduce_the_zod_valid_fixture(self):
         """Python builders emit exactly the shape the Zod contract accepts (spike/manifest/fixtures/valid)."""

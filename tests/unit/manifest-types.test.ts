@@ -6,11 +6,36 @@ import { wireForm } from '../../src/film/adapters/form.ts';
 
 vi.mock('../../src/film/adapters/form.ts', () => ({ wireForm: vi.fn() }));
 
+it('accepts the original placeholder-v1 at runtime without accepting partial media metadata', () => {
+  const legacy = { schemaVersion: 1, mediaVersion: 'placeholder-v1', assetTier: 'placeholder', shots: [{ id: 'act-one', frameCount: 1, authoringFps: 24 }] };
+  expect(isManifest(legacy)).toBe(true);
+  expect(mountIsland(root(null, legacy))?.beats[0]?.shots).toEqual(legacy.shots);
+  expect(isManifest({ ...legacy, shots: [{ ...legacy.shots[0], chunkSize: 72 }] })).toBe(false);
+});
+
 it('accepts the placeholder contract but rejects malformed shots and unknown versions', () => {
   expect(isManifest(manifest)).toBe(true);
   for (const value of [null, { ...manifest, schemaVersion: 2 }, { ...manifest, shots: [{}] }]) {
     expect(isManifest(value)).toBe(false);
   }
+});
+
+it('rejects malformed v1 media metadata at runtime', () => {
+  expect(isManifest({ ...manifest, shots: [{ ...manifest.shots[0], chunkSize: 16 }] })).toBe(false);
+  expect(isManifest({ ...manifest, shots: [{ ...manifest.shots[0], aspects: 'invalid' }] })).toBe(false);
+  expect(isManifest({ ...manifest, mediaVersion: 'latest' })).toBe(false);
+  expect(isManifest({ ...manifest, bench: { url: 42 } })).toBe(false);
+  expect(isManifest({ ...manifest, ambientClips: [{}] })).toBe(false);
+});
+
+it('rejects incomplete variants and empty Lite layers', () => {
+  const shot = manifest.shots[0]!;
+  for (const edit of [
+    { aspects: [] },
+    { aspects: [shot.aspects[0]] },
+    { aspects: shot.aspects.map(a => ({ ...a, tiers: [] })) },
+    { liteLayers: { ...shot.liteLayers, '16x9': [] } },
+  ]) expect(isManifest({ ...manifest, shots: [{ ...shot, ...edit }] })).toBe(false);
 });
 
 function root(form: object | null, assets: unknown = manifest, shotIds = ['act-one']) {

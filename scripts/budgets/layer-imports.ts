@@ -26,6 +26,12 @@ export interface LayerRule {
 
 export const LAYER_RULES: readonly LayerRule[] = [
   {
+    name: 'src-no-manifest-scripts',
+    from: 'src',
+    forbidImports: ['scripts/manifest'],
+    forbidBrowserGlobals: false,
+  },
+  {
     name: 'systems-no-adapters-or-browser',
     from: 'src/film/systems',
     forbidImports: ['src/film/adapters'],
@@ -208,7 +214,7 @@ export function findBrowserGlobals(code: string): GlobalRef[] {
 
 /** Resolves a specifier to a root-relative path, or `null` for packages. */
 export function resolveSpecifier(specifier: string, fileRel: string): string | null {
-  if (specifier.startsWith('/src/')) return path.posix.normalize(specifier.slice(1));
+  if (specifier.startsWith('/src/') || specifier.startsWith('/scripts/')) return path.posix.normalize(specifier.slice(1));
   if (specifier.startsWith('./') || specifier.startsWith('../')) {
     return path.posix.normalize(path.posix.join(path.posix.dirname(fileRel), specifier));
   }

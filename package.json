@@ -15,7 +15,8 @@
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "budgets": "node scripts/check-budgets.ts",
-    "ci": "npm run check && npm run typecheck && npm run test:unit && npm run build && npm run budgets && npm run test:e2e"
+    "manifest:check": "node scripts/manifest/check.ts",
+    "ci": "npm run check && npm run typecheck && npm run test:unit && npm run manifest:check && npm run build && npm run budgets && npm run test:e2e"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.6",

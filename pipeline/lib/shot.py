@@ -10,7 +10,7 @@ Contents:
 - frame renumbering (Blender frame numbers -> 0-based) and ``--frames a-b``;
 - resumable rendering (which frames still need rendering; PNG validity check);
 - chunk packing plan (frame -> chunk index, byte offset, byte length);
-- media paths / URL pattern (aspect ``16x9|9x16``, tier ``1080|720``);
+- media paths / URL pattern (aspect ``16x9|9x16``, tier ``1080|720|540``);
 - monitor quad conversion (Blender bottom-left -> normalized top-left,
   corners ordered TL, TR, BR, BL);
 - mediaVersion immutability check.
@@ -36,7 +36,7 @@ FRAME_COUNT = 72  # ~3 s at 24 fps
 DEFAULT_CHUNK_FRAMES = 16  # N: frames per chunk file (72 frames -> 5 chunks)
 
 ASPECTS = ("16x9", "9x16")
-TIERS = ("1080", "720")
+TIERS = ("1080", "720", "540")
 # Spike tiers per aspect: 16:9 at 1080 and 720 (720 downscaled from 1080),
 # 9:16 at 720 only.
 TIERS_BY_ASPECT: dict[str, tuple[str, ...]] = {"16x9": ("1080", "720"), "9x16": ("720",)}
@@ -44,8 +44,10 @@ TIERS_BY_ASPECT: dict[str, tuple[str, ...]] = {"16x9": ("1080", "720"), "9x16": 
 TIER_SIZES: dict[tuple[str, str], tuple[int, int]] = {
     ("16x9", "1080"): (1920, 1080),
     ("16x9", "720"): (1280, 720),
+    ("16x9", "540"): (960, 540),
     ("9x16", "1080"): (1080, 1920),
     ("9x16", "720"): (720, 1280),
+    ("9x16", "540"): (540, 960),
 }
 
 # Render size per aspect: 16:9 renders 1080 (720 is downscaled from it later);
