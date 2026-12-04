@@ -4,7 +4,7 @@ import manifest from '../../content/asset-manifest.json';
 
 it('returns the fixed placeholder capability without feature detection', () => {
   expect(resolveCapability(manifest))
-    .toEqual({ mode: 'cinematic', tier: 'placeholder', motion: 'full' });
+    .toEqual({ mode: 'cinematic', tier: '540', motion: 'full' });
 });
 
 it('refuses missing or invalid manifests', () => {

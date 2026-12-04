@@ -7,7 +7,8 @@ import { isManifest, isMonitorFrames } from '../film/core/manifest-types.ts';
 export async function loadFilmContent() {
   const entries = await getCollection('beat-map');
   if (entries.length !== 1) throw new Error('Expected exactly one beat-map document');
-  const map = { beats: deriveRanges(entries[0]!.data.beats) };
+  const { defaults, beats } = entries[0]!.data;
+  const map = { defaults, beats: deriveRanges(beats) };
   const textEntries = await getCollection('film-text');
   if (textEntries.length !== 1) throw new Error('Expected exactly one film-text document');
   const cues = textEntries[0]!.data.cues;

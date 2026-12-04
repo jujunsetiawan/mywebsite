@@ -159,15 +159,16 @@ describe('content swap', () => {
     expect(run.status, output).not.toBe(0);
     expect(output).toContain('I.2');
   }, 180_000);
-  it('a weight edit changes the emitted pacing on both localized homes', () => {
+  it('authored weights and crossfade width reach JSON and both localized homes', () => {
     const dir = contentCopy('pacing', root => {
       const { beats } = filmFixture(root);
       beats[0]!.scrollWeight = 10;
-      writeFileSync(path.join(root, 'beat-map/film.yaml'), stringify({ beats }));
+      writeFileSync(path.join(root, 'beat-map/film.yaml'), stringify({ beats, defaults: { stillCrossfade: 0.08 } }));
     });
     const { run, output, read } = build('pacing', dir);
     expect(run.status, output).toBe(0);
     const map = JSON.parse(read('beat-map.json'));
+    expect(map.defaults.stillCrossfade).toBe(0.08);
     expect(map.beats.map((b: { end: number }) => b.end)).toEqual([10, 12, 15, 19, 24, 30].map(n => n / 30));
     for (const locale of ['id', 'en']) {
       const html = read(`${locale}/index.html`);

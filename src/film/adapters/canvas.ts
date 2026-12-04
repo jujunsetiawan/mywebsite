@@ -1,7 +1,8 @@
 import type { PlaceholderDraw } from '../systems/sequence.ts';
 import type { ViewportTransform } from '../core/viewport.ts';
 
-export type BitmapDraw = ViewportTransform & { bitmap: ImageBitmap; dpr: number; ambient?: PlaceholderDraw['ambient'] };
+type BitmapLayer = ViewportTransform & { bitmap: ImageBitmap };
+export type BitmapDraw = BitmapLayer & { dpr: number; ambient?: PlaceholderDraw['ambient']; blend?: BitmapLayer & { weight: number } };
 type CanvasDraw = PlaceholderDraw | BitmapDraw;
 
 /** Owns local canvas sizing and coalesces all painting to one frame. */
@@ -15,12 +16,14 @@ export function mountCanvas(stage: HTMLElement) {
   let paused = false;
   let pending: CanvasDraw | null = null;
   let commit: (() => void) | undefined;
+  let painted = false;
   const paint = () => {
     scheduled = 0;
     const draw = pending;
     pending = null;
     if (paused) return;
     if (!draw) {
+      if (painted) return;
       const dpr = view?.devicePixelRatio || 1;
       canvas.width = stage.clientWidth * dpr;
       canvas.height = stage.clientHeight * dpr;
@@ -34,10 +37,18 @@ export function mountCanvas(stage: HTMLElement) {
     }
     canvas.width = draw.drawableWidth;
     canvas.height = draw.drawableHeight;
-    canvas.style.width = `${stage.clientWidth}px`;
-    canvas.style.height = `${stage.clientHeight}px`;
+    canvas.style.width = `${'bitmap' in draw ? draw.drawableWidth / draw.dpr : stage.clientWidth}px`;
+    canvas.style.height = `${'bitmap' in draw ? draw.drawableHeight / draw.dpr : stage.clientHeight}px`;
     canvas.style.transform = `scale(${1 + (draw.ambient?.breath ?? 0)})`;
-    if ('bitmap' in draw) context.drawImage(draw.bitmap, draw.x * draw.dpr, draw.y * draw.dpr, draw.width * draw.dpr, draw.height * draw.dpr);
+    if ('bitmap' in draw) {
+      const image = (layer: BitmapLayer) => context.drawImage(layer.bitmap, layer.x * draw.dpr, layer.y * draw.dpr, layer.width * draw.dpr, layer.height * draw.dpr);
+      image(draw);
+      if (draw.blend) {
+        context.globalAlpha = draw.blend.weight;
+        image(draw.blend);
+        context.globalAlpha = 1;
+      }
+    }
     else { context.fillStyle = draw.color; context.fillRect(0, 0, canvas.width, canvas.height); }
     if (draw.ambient) {
       context.fillStyle = 'rgba(255,255,255,0.055)';
@@ -54,21 +65,32 @@ export function mountCanvas(stage: HTMLElement) {
       context.font = '1px sans-serif';
       context.fillText(String(draw.frame), 0, 1);
     }
+    painted = 'bitmap' in draw;
     commit?.();
   };
   const resize = () => {
     if (paused) return;
+    // Streamed draws and their overlay commit share geometry measured by the island.
+    if (lastDraw && 'bitmap' in lastDraw) return;
     if (pending === null) pending = lastDraw;
     if (!scheduled && view) scheduled = view.requestAnimationFrame(paint);
   };
   let lastDraw: CanvasDraw | null = null;
   view?.addEventListener('resize', resize);
   return {
+    hasPainted: () => painted,
+    resetTransform() { canvas.style.transform = 'scale(1)'; },
     render(draw: CanvasDraw | null, onPaint?: () => void) {
       pending = draw;
       lastDraw = draw;
       commit = onPaint;
       if (!paused && !scheduled && view) scheduled = view.requestAnimationFrame(paint);
+    },
+    discardPending() {
+      if (scheduled && view) view.cancelAnimationFrame(scheduled);
+      scheduled = 0;
+      pending = lastDraw = null;
+      commit = undefined;
     },
     setPaused(value: boolean) {
       paused = value;

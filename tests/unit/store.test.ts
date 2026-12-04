@@ -40,12 +40,15 @@ describe('film store', () => {
     store.subscribe(snapshot => snapshots.push(snapshot));
 
     store.setProgress(0.25, 'scroll');
-    store.setAspect(16 / 9);
-    store.setTier('placeholder');
+    store.addHold('game');
+    store.setAspect('9x16');
+    store.setAspect('9x16');
+    store.setTier('1080');
     store.setMotion('full');
 
     expect(snapshots).toHaveLength(4);
-    expect(store.getSnapshot()).toEqual({ progress: 0.25, cause: 'scroll', aspect: 16 / 9, tier: 'placeholder', motion: 'full', cc: false });
+    expect(store.getSnapshot()).toEqual({ progress: 0.25, cause: 'resume', aspect: '9x16', tier: '1080', motion: 'full', cc: false });
+    expect(store.getHolds()).toEqual(['game']);
     expect(Object.isFrozen(store.getSnapshot())).toBe(true);
   });
 
@@ -63,8 +66,8 @@ describe('film store', () => {
     const actions: unknown[] = [];
     const unsubscribe = store.subscribeProgress(action => actions.push(action));
     store.setProgress(2, 'scroll');
-    store.setAspect(2);
-    store.setTier('placeholder');
+    store.setAspect('9x16');
+    store.setTier('540');
     store.seek('II.1');
     store.seek('II.1');
     store.seek('missing');

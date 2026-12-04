@@ -1,7 +1,7 @@
 import type { Timeline } from './timeline.ts';
+import type { Aspect, MediaTier } from './manifest-types.ts';
 
 export type FilmCause = 'scroll' | 'resume' | 'seek' | 'boot' | 'clamp';
-export type AssetTier = 'placeholder';
 export type Motion = 'full' | 'reduced';
 
 export const HOLD_REASONS = ['game', 'nameCard', 'hub', 'menu'] as const;
@@ -17,8 +17,8 @@ export interface FilmSnapshot {
   cc: boolean;
   progress: number;
   cause: FilmCause;
-  aspect: number;
-  tier: AssetTier;
+  aspect: Aspect;
+  tier: MediaTier;
   motion: Motion;
 }
 
@@ -39,8 +39,8 @@ export interface FilmStore {
   handOverHold(from: HoldReason, to: HoldReason): void;
   seek(beatId: string): boolean;
   setProgress(progress: number, cause: FilmCause): void;
-  setAspect(aspect: number): void;
-  setTier(tier: AssetTier): void;
+  setAspect(aspect: Aspect): void;
+  setTier(tier: MediaTier): void;
   setMotion(motion: Motion): void;
   setCc(enabled: boolean): void;
 }
@@ -50,7 +50,7 @@ const isHoldReason = (value: unknown): value is HoldReason =>
   typeof value === 'string' && (HOLD_REASONS as readonly string[]).includes(value);
 
 export function createFilmStore(timeline: Timeline): FilmStore {
-  let snapshot: Readonly<FilmSnapshot> = Object.freeze({ progress: 0, cause: 'resume', aspect: 1, tier: 'placeholder', motion: 'full', cc: false });
+  let snapshot: Readonly<FilmSnapshot> = Object.freeze({ progress: 0, cause: 'resume', aspect: '16x9', tier: '540', motion: 'full', cc: false });
   let holds: readonly HoldReason[] = Object.freeze([]);
   const listeners = new Set<(next: Readonly<FilmSnapshot>) => void>();
   const progressListeners = new Set<(transition: ProgressTransition) => void>();
@@ -112,7 +112,7 @@ export function createFilmStore(timeline: Timeline): FilmStore {
       return true;
     },
     setProgress: updateProgress,
-    setAspect: aspect => update({ ...snapshot, aspect: Number.isFinite(aspect) && aspect > 0 ? aspect : snapshot.aspect }),
+    setAspect: aspect => { if (aspect !== snapshot.aspect) update({ ...snapshot, aspect, cause: 'resume' }); },
     setTier: tier => update({ ...snapshot, tier }),
     setMotion: motion => update({ ...snapshot, motion }),
     setCc: cc => update({ ...snapshot, cc }),

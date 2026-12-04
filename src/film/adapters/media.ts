@@ -1,13 +1,14 @@
 import type { Aspect, ManifestShot, MediaShot, MediaTier, Quad } from '../core/manifest-types.ts';
 import type { PreloadPlan } from '../systems/preload.ts';
 
-export interface DisplayFrame { bitmap: ImageBitmap; quad: Quad | null; shot: string; frame: number }
-interface Target { shot: MediaShot; frame: number; position?: number }
+export interface DisplayFrame { bitmap: ImageBitmap; quad: Quad | null; shot: string; frame: number; aspect: Aspect; tier: MediaTier; plate: boolean }
+interface Target { shot: MediaShot; frame: number; position?: number; waitForSpace?: boolean }
 interface Options {
   version: string; aspect: Aspect; tier: MediaTier; capacity: number;
   fetcher: (url: string) => Promise<Response>;
   decode: (bytes: ArrayBuffer) => Promise<ImageBitmap>;
   shotOrder?: readonly { id: string; frameCount: number }[];
+  onReleaseCommitted?: (frame: DisplayFrame) => void;
   onStats?: (stats: { decodedBytes: number; requests: number; responseBytes: number }) => void;
 }
 type Slice = { tier: MediaTier; chunk: number; offset: number; length: number };
@@ -26,16 +27,20 @@ function validQuad(value: unknown): value is Quad | null {
 
 /** Packed AVIF streaming. Calling request is the only way to initiate I/O. */
 export function createMediaPlayer(options: Options) {
-  const { version, aspect, tier, capacity, fetcher, decode } = options;
+  const { version, capacity, fetcher, decode } = options;
+  let { aspect, tier } = options;
   const data = new Map<string, Promise<unknown>>();
   const chunks = new Map<string, Promise<ArrayBuffer>>();
   const plates = new Map<string, Promise<ArrayBuffer>>();
   const failures = new Map<string, number>();
   const cache = new Map<string, DisplayFrame>();
   let decodedBytes = 0, reserved = 0, generation = 0, destroyed = false;
-  let targetKey = '', displayed: DisplayFrame | null = null;
+  let targetKey = '', prepared: DisplayFrame | null = null, committed: DisplayFrame | null = null;
+  const stillPins = new Set<string>();
   let requests = 0, responseBytes = 0;
   const requestedUrls = new Set<string>();
+  const spaceWaiters = new Set<() => void>();
+  const wake = () => { spaceWaiters.forEach(resolve => resolve()); spaceWaiters.clear(); };
   const stats = () => ({ decodedBytes: decodedBytes + reserved, requests, responseBytes });
   const report = () => { try { options.onStats?.(stats()); } catch { /* Diagnostics must not interrupt playback. */ } };
   const offsets = new Map<string, number[]>();
@@ -56,7 +61,7 @@ export function createMediaPlayer(options: Options) {
     map.delete(url);
     failures.set(url, (failures.get(url) ?? 0) + 1);
   };
-  const keyOf = (t: Target) => `${t.shot.id}:${t.frame}`;
+  const keyOf = (t: Target) => `${aspect}/${tier}/${t.shot.id}:${t.frame}`;
   const load = <T>(map: Map<string, Promise<T>>, url: string, parse: (response: Response) => Promise<T>): Promise<T> => {
     const existing = map.get(url);
     if (existing) return existing;
@@ -74,26 +79,92 @@ export function createMediaPlayer(options: Options) {
     map.set(url, promise);
     return promise;
   };
+  const release = (key: string, frame: DisplayFrame) => {
+    cache.delete(key);
+    decodedBytes -= frame.bitmap.width * frame.bitmap.height * 4;
+    frame.bitmap.close();
+  };
+  const releaseOtherVariants = () => {
+    for (const [key, frame] of cache) {
+      if (frame !== committed && (frame.aspect !== aspect || frame.tier !== tier)) release(key, frame);
+    }
+    report();
+  };
   const evict = (needed: number) => {
-    const entries = [...cache.entries()].filter(([, value]) => value !== displayed);
+    const entries = [...cache.entries()].filter(([key, value]) => !stillPins.has(key) && value !== prepared && value !== committed);
     const distance = (frame: DisplayFrame) => Math.min(...(offsets.get(frame.shot) ?? [0]).map(start => Math.abs(start + frame.frame - targetPosition)));
     entries.sort((a, b) => distance(b[1]) - distance(a[1]));
     for (const [key, value] of entries) {
       if (decodedBytes + reserved + needed <= capacity) break;
-      cache.delete(key);
-      decodedBytes -= value.bitmap.width * value.bitmap.height * 4;
-      value.bitmap.close();
+      release(key, value);
       report();
     }
   };
-  async function request(target: Target): Promise<DisplayFrame | null> {
-    if (destroyed) return null;
+  const begin = (target: Target) => {
     const key = keyOf(target);
     targetPosition = target.position ?? (offsets.get(target.shot.id)?.[0] ?? 0) + target.frame;
-    if (targetKey !== key) { targetKey = key; generation++; }
+    const occurrence = `${key}:${targetPosition}`;
+    if (targetKey !== occurrence) {
+      targetKey = occurrence; generation++;
+      stillPins.clear();
+      if (committed || options.onReleaseCommitted) prepared = null;
+      wake();
+    }
     const currentGeneration = generation;
+    return { key, current: () => !destroyed && generation === currentGeneration };
+  };
+  const readFrames = (raw: unknown, shot: MediaShot) => {
+    if (!record(raw) || raw.schemaVersion !== 1 || raw.mediaVersion !== version || raw.act !== shot.act || raw.aspect !== aspect || !Array.isArray(raw.shots)) return null;
+    const records = raw.shots.filter((entry: unknown) => record(entry) && entry.id === shot.id);
+    const entry = records[0];
+    return records.length === 1 && record(entry) && entry.frameCount === shot.frameCount && Array.isArray(entry.frames) && entry.frames.length === shot.frameCount
+      ? entry.frames as FrameData[] : null;
+  };
+  async function prepare(key: string, current: () => boolean, dimensions: { width: number; height: number },
+    source: () => ArrayBuffer, info: Omit<DisplayFrame, 'bitmap'>, invalid: () => void, waitForSpace = false) {
+    const bytes = dimensions.width * dimensions.height * 4;
+    if (bytes > capacity) return null;
+    for (;;) {
+      if (!current()) return null;
+      evict(bytes);
+      if (decodedBytes + reserved + bytes <= capacity) break;
+      if (!waitForSpace) return null;
+      // Let an incoming picture reach the canvas before reclaiming its bitmap.
+      if (reserved || (prepared && prepared !== committed)) {
+        await new Promise<void>(resolve => spaceWaiters.add(resolve));
+      } else if (committed && options.onReleaseCommitted && (!committed.plate || !stillPins.has(plateKey(committed.shot, committed.aspect, committed.tier)))) {
+        const picture = committed;
+        committed = prepared = null;
+        options.onReleaseCommitted(picture);
+        // The next eviction pass can now close it without affecting painted pixels.
+      } else return null;
+    }
+    reserved += bytes;
+    report();
+    try {
+      const bitmap = await decode(source());
+      if (!current() || bitmap.width !== dimensions.width || bitmap.height !== dimensions.height) {
+        bitmap.close();
+        if (current()) invalid();
+        return null;
+      }
+      const previous = cache.get(key);
+      if (previous) { bitmap.close(); if (!stillPins.has(key)) prepared = previous; return previous; }
+      const result = { ...info, bitmap };
+      cache.set(key, result);
+      decodedBytes += bytes;
+      if (!stillPins.has(key)) prepared = result;
+      return result;
+    } catch {
+      if (current()) invalid();
+      return null;
+    } finally { reserved -= bytes; report(); wake(); }
+  }
+  async function request(target: Target): Promise<DisplayFrame | null> {
+    if (destroyed) return null;
+    const { key, current } = begin(target);
     const cached = cache.get(key);
-    if (cached) { displayed = cached; return cached; }
+    if (cached) { prepared = cached; return cached; }
     try {
       const shot = target.shot;
       const variant = shot.aspects.find(v => v.aspect === aspect)?.tiers.find(v => v.tier === tier);
@@ -101,12 +172,9 @@ export function createMediaPlayer(options: Options) {
       const dataUrl = metadataUrl(shot);
       const dataPromise = load(data, dataUrl, readJson);
       const raw = await dataPromise;
+      if (!current()) return null;
       const invalidMetadata = () => { invalidate(data, dataUrl, dataPromise); return null; };
-      if (!record(raw) || raw.schemaVersion !== 1 || raw.mediaVersion !== version || raw.act !== shot.act || raw.aspect !== aspect || !Array.isArray(raw.shots)) return invalidMetadata();
-      const records = raw.shots.filter((entry: unknown) => record(entry) && entry.id === shot.id);
-      const entry = records[0];
-      if (records.length !== 1 || !record(entry) || entry.frameCount !== shot.frameCount || !Array.isArray(entry.frames) || entry.frames.length !== shot.frameCount) return invalidMetadata();
-      const frame = entry.frames[target.frame] as FrameData;
+      const frame = readFrames(raw, shot)?.[target.frame];
       if (!record(frame) || frame.index !== target.frame || !validQuad(frame.quad) || !Array.isArray(frame.slices)) return invalidMetadata();
       const slices = frame.slices.filter(slice => record(slice) && slice.tier === tier);
       const slice = slices[0];
@@ -114,28 +182,119 @@ export function createMediaPlayer(options: Options) {
       const url = chunkUrl(shot, slice.chunk);
       const chunkPromise = load(chunks, url, readBytes);
       const buffer = await chunkPromise;
+      if (!current()) return null;
       if (buffer.byteLength !== variant.chunkBytes[slice.chunk] || slice.offset + slice.length > buffer.byteLength) { invalidate(chunks, url, chunkPromise); return null; }
-      if (generation !== currentGeneration || destroyed) return null;
-      const bytes = variant.width * variant.height * 4;
-      evict(bytes);
-      if (decodedBytes + reserved + bytes > capacity) return null;
-      reserved += bytes;
-      report();
-      let bitmap: ImageBitmap;
-      try { bitmap = await decode(buffer.slice(slice.offset, slice.offset + slice.length)); }
-      catch { reserved -= bytes; report(); invalidate(chunks, url, chunkPromise); return null; }
-      if (destroyed || generation !== currentGeneration) { bitmap.close(); reserved -= bytes; report(); return null; }
-      if (bitmap.width !== variant.width || bitmap.height !== variant.height) { bitmap.close(); reserved -= bytes; report(); invalidate(chunks, url, chunkPromise); return null; }
-      const previous = cache.get(key);
-      if (previous) { bitmap.close(); reserved -= bytes; report(); displayed = previous; return previous; }
-      const result = { bitmap, quad: frame.quad, shot: shot.id, frame: target.frame };
-      cache.set(key, result); decodedBytes += bytes; reserved -= bytes; displayed = result;
-      report();
-      return result;
+      return await prepare(key, current, variant, () => buffer.slice(slice.offset, slice.offset + slice.length),
+        { quad: frame.quad, shot: shot.id, frame: target.frame, aspect, tier, plate: false }, () => invalidate(chunks, url, chunkPromise), target.waitForSpace);
     } catch { return null; }
   }
+  const plateKey = (id: string, a = aspect, t = tier) => `${a}/${t}/${id}:plate`;
+  const plateDimensions = (shot: MediaShot) => shot.aspects.find(v => v.aspect === aspect)?.tiers.find(v => v.tier === '540');
+  async function requestPlate(target: Target, { temporary = false, onUpdate }: {
+    temporary?: boolean; onUpdate?: (plate: DisplayFrame) => void;
+  } = {}, groupCurrent?: () => boolean) {
+    if (destroyed) return null;
+    const { shot } = target;
+    const { key: frameKey, current } = groupCurrent ? { key: '', current: groupCurrent } : begin(target);
+    const currentPlate = () => current() && (!temporary || !cache.has(frameKey));
+    const key = plateKey(shot.id);
+    if (!currentPlate()) return null;
+    let plate = cache.get(key) ?? null;
+    // Manifest v1 standalone plates are authored at 540 from frame zero.
+    const dimensions = plateDimensions(shot);
+    const path = shot.plates[aspect];
+    if (!dimensions || !path.startsWith(`${version}/`) || path.includes('..')) return null;
+    const url = `/media/${path}`;
+    const dataUrl = metadataUrl(shot);
+    let quad: Quad | null = null;
+    const loadAnchor = async () => {
+      for (let attempt = 0; attempt < 2 && currentPlate(); attempt++) {
+        const promise = load(data, dataUrl, readJson);
+        let raw: unknown;
+        try { raw = await promise; } catch { continue; }
+        if (!currentPlate()) return;
+        const first = readFrames(raw, shot)?.[0];
+        if (first?.index !== 0 || !validQuad(first.quad)) {
+          invalidate(data, dataUrl, promise);
+          continue;
+        }
+        quad = first.quad;
+        if (plate && cache.get(key) === plate && plate.quad !== quad) {
+          plate.quad = quad;
+          onUpdate?.(plate);
+        }
+        return;
+      }
+    };
+    void loadAnchor().catch(() => {});
+    if (plate) { if (!groupCurrent) prepared = plate; return plate; }
+    const bytes = load(plates, url, readBytes);
+    try {
+      const source = await bytes;
+      plate = await prepare(key, currentPlate, dimensions, () => source,
+        { get quad() { return quad; }, shot: shot.id, frame: 0, aspect, tier, plate: true }, () => invalidate(plates, url, bytes), target.waitForSpace);
+      // Metadata can settle between prepare's paintable result and this continuation.
+      if (plate && currentPlate()) plate.quad = quad;
+      return plate;
+    } catch { return null; }
+  }
+  const cancel = () => { generation++; targetKey = ''; stillPins.clear(); wake(); };
+  async function requestStills(shots: readonly MediaShot[], onReady: (plate: DisplayFrame) => void) {
+    cancel();
+    prepared = null;
+    const epoch = generation;
+    const current = () => !destroyed && epoch === generation;
+    const fitting = shots.flatMap(shot => {
+      const size = plateDimensions(shot);
+      const bytes = size ? size.width * size.height * 4 : Infinity;
+      return bytes <= capacity ? [{ shot, bytes }] : [];
+    });
+    const loadStill = async (shot: MediaShot) => {
+      const target = { shot, frame: 0, waitForSpace: true };
+      const picture = await requestPlate(target, { onUpdate: onReady }, current)
+        ?? (current() ? await requestPlate(target, { onUpdate: onReady }, current) : null);
+      if (current() && picture) onReady(picture);
+      return picture;
+    };
+    if (fitting.reduce((sum, entry) => sum + entry.bytes, 0) <= capacity) {
+      for (const { shot } of fitting) stillPins.add(plateKey(shot.id));
+      await Promise.all(fitting.map(({ shot }) => loadStill(shot)));
+    } else {
+      // Under a one-plate cap, try the dominant picture first, then its fallback.
+      for (const { shot } of fitting) {
+        if (!current()) break;
+        const key = plateKey(shot.id);
+        stillPins.add(key);
+        if (await loadStill(shot)) break;
+        if (current()) stillPins.delete(key);
+      }
+    }
+  }
   return {
-    request,
+    request, requestPlate, requestStills,
+    async preloadStills(shots: readonly MediaShot[]) {
+      if (destroyed) return;
+      await Promise.allSettled(shots.flatMap(shot => {
+        const path = shot.plates[aspect];
+        return path.startsWith(`${version}/`) && !path.includes('..')
+          ? [load(plates, `/media/${path}`, readBytes), load(data, metadataUrl(shot), readJson)] : [];
+      }));
+    },
+    variant: () => ({ aspect, tier }),
+    setVariant(nextAspect: Aspect, nextTier: MediaTier) {
+      if (aspect === nextAspect && tier === nextTier) return false;
+      aspect = nextAspect; tier = nextTier;
+      cancel(); prepared = null;
+      releaseOtherVariants();
+      wake();
+      return true;
+    },
+    commit(frame: DisplayFrame) {
+      if (committed === frame) return;
+      committed = frame;
+      releaseOtherVariants();
+      wake();
+    },
     async preload(plan: PreloadPlan, available: readonly ManifestShot[]) {
       if (destroyed) return;
       const jobs: Promise<unknown>[] = [];
@@ -155,9 +314,9 @@ export function createMediaPlayer(options: Options) {
       }
       await Promise.allSettled(jobs);
     },
-    cancel() { generation++; targetKey = ''; },
+    cancel,
     stats,
     requestedUrls: () => [...requestedUrls],
-    destroy() { destroyed = true; generation++; for (const frame of cache.values()) frame.bitmap.close(); cache.clear(); decodedBytes = 0; data.clear(); chunks.clear(); plates.clear(); report(); },
+    destroy() { destroyed = true; generation++; wake(); for (const frame of cache.values()) frame.bitmap.close(); cache.clear(); decodedBytes = 0; data.clear(); chunks.clear(); plates.clear(); report(); },
   };
 }

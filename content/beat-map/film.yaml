@@ -1,3 +1,5 @@
+defaults:
+  stillCrossfade: 0.04
 beats:
   - { id: I.1, scrollWeight: 1, shotIds: [act-one], holdReason: none, hubLighting: night-rain, cueIds: [] }
   - { id: II.1, scrollWeight: 2, shotIds: [act-two], holdReason: none, hubLighting: night-rain, cueIds: [] }

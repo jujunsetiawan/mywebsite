@@ -16,11 +16,13 @@ export function totalWeight(beats: readonly Pick<Beat, 'scrollWeight'>[]) {
   if (!Number.isFinite(total) || total <= 0) throw new Error('Invalid total beat weight');
   return total;
 }
-export type BeatMap = { beats: ReturnType<typeof deriveRanges> };
+export type BeatMap = { beats: ReturnType<typeof deriveRanges>; defaults?: { stillCrossfade: number } };
 
 export function isBeatMap(value: unknown): value is BeatMap {
   if (typeof value !== 'object' || value === null || !Array.isArray((value as BeatMap).beats)) return false;
   const beats = (value as BeatMap).beats;
+  const defaults = (value as BeatMap).defaults;
+  if (defaults !== undefined && (!defaults || !Number.isFinite(defaults.stillCrossfade) || defaults.stillCrossfade <= 0 || defaults.stillCrossfade > 1)) return false;
   if (!beats.length) return false;
   let previousEnd = 0;
   const ids = new Set<string>();

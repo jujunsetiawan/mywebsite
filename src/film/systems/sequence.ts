@@ -1,6 +1,6 @@
 import type { FilmSnapshot } from '../core/store.ts';
 import type { TimelineFrame } from '../core/timeline.ts';
-import { resolveViewport } from '../core/viewport.ts';
+import { aspectRatio, resolveViewport } from '../core/viewport.ts';
 import type { FrameSystem, StageGeometry } from './frame.ts';
 import { describeAmbient } from './ambient.ts';
 export type { StageGeometry } from './frame.ts';
@@ -30,7 +30,7 @@ export function describePlaceholderFrame(
   if (!Number.isFinite(geometry.stageWidth) || !Number.isFinite(geometry.stageHeight) || !Number.isFinite(geometry.dpr)) return null;
   try {
     const viewport = resolveViewport({
-      frameWidth: state.aspect,
+      frameWidth: aspectRatio(state.aspect),
       frameHeight: 1,
       stageWidth: geometry.stageWidth,
       stageHeight: geometry.stageHeight,

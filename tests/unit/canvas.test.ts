@@ -28,15 +28,18 @@ function fixture(contextAvailable = true) {
     ownerDocument: { createElement: vi.fn(() => canvas), defaultView: view },
     replaceChildren: vi.fn(),
   };
-  return { adapter: mountCanvas(stage as unknown as HTMLElement), callbacks, listeners, context, canvas, view };
+  return { adapter: mountCanvas(stage as unknown as HTMLElement), callbacks, listeners, context, canvas, view, stage };
 }
 
 it('draws the bitmap using cover geometry in device pixels', () => {
-  const { adapter, callbacks, context } = fixture();
+  const { adapter, callbacks, context, canvas, stage } = fixture();
   const bitmap = { width: 16, height: 9 } as ImageBitmap;
   adapter.render({ bitmap, drawableWidth: 400, drawableHeight: 200, x: 0, y: -12.5, width: 200, height: 112.5, dpr: 2 });
+  stage.clientWidth = 320;
+  stage.clientHeight = 160;
   callbacks.get(1)!(0);
   expect(context.drawImage).toHaveBeenCalledWith(bitmap, 0, -25, 400, 225);
+  expect(canvas.style).toMatchObject({ width: '200px', height: '100px' });
 });
 
 it('sizes the canvas on resize while no media frame is available', () => {

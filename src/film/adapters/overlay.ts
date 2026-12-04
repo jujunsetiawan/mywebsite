@@ -1,5 +1,5 @@
 import type { PlaceholderOverlay } from '../systems/overlays.ts';
-import { monitorMatrix, resolveViewport } from '../core/viewport.ts';
+import { monitorMatrix, resolveViewport, type ViewportTransform } from '../core/viewport.ts';
 import type { Quad } from '../core/manifest-types.ts';
 
 export function mountOverlay(stage: HTMLElement) {
@@ -19,17 +19,20 @@ export function mountOverlay(stage: HTMLElement) {
   monitor.textContent = stage.dataset.monitorText ?? '';
   monitor.hidden = true;
   stage.append(monitor);
-  return { render(description: PlaceholderOverlay) {
+  return { render(description: PlaceholderOverlay, streamed = false) {
+    const opacity = streamed ? 0 : description.opacity;
     tint.style.backgroundColor = description.tint;
-    tint.style.opacity = String(description.opacity);
+    tint.style.opacity = String(opacity);
     counter.textContent = description.counter;
     overlay.dataset.tint = description.tint;
-    overlay.dataset.opacity = String(description.opacity);
-  }, renderMonitor(quad: Quad | null, dpr: number, fit: 'cover' | 'letterbox' = 'letterbox') {
+    overlay.dataset.opacity = String(opacity);
+  }, renderMonitor(quad: Quad | null, geometry: ViewportTransform | number) {
     monitor.hidden = true;
     if (!quad || !monitor.textContent) return;
     try {
-      const viewport = resolveViewport({ frameWidth: 16, frameHeight: 9, stageWidth: stage.clientWidth, stageHeight: stage.clientHeight, dpr, fit });
+      const viewport = typeof geometry === 'number'
+        ? resolveViewport({ frameWidth: 16, frameHeight: 9, stageWidth: stage.clientWidth, stageHeight: stage.clientHeight, dpr: geometry, fit: 'letterbox' })
+        : geometry;
       const matrix = monitorMatrix(quad, viewport, 400, 225);
       if (!matrix) return;
       monitor.style.transform = `matrix3d(${matrix.join(',')})`;

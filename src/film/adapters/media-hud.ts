@@ -33,7 +33,8 @@ export function mountMediaHud(view: Window, player: ReturnType<typeof createMedi
     const urls = new Set(player.requestedUrls().map(url => new URL(url, view.location.href).href));
     const transfer = measureTransfers(view.performance.getEntriesByType('resource') as PerformanceResourceTiming[], urls, since);
     const transferLabel = transfer.entries < stats.requests ? `${transfer.bytes} (partial ${transfer.entries}/${stats.requests})` : String(transfer.bytes);
-    element.textContent = `fps median ${percentile(fps, 0.5).toFixed(1)} p5 ${percentile(fps, 0.05).toFixed(1)}\nframe ms ${percentile(frames, 0.5).toFixed(1)}\ndecode ms p50 ${percentile(decodes, 0.5).toFixed(1)} p95 ${percentile(decodes, 0.95).toFixed(1)}\ncache bytes ${stats.decodedBytes} requests ${stats.requests} transfer bytes ${transferLabel}\npath ${decoder.path()} tier 540 aspect 16x9`;
+    const { aspect, tier } = player.variant();
+    element.textContent = `fps median ${percentile(fps, 0.5).toFixed(1)} p5 ${percentile(fps, 0.05).toFixed(1)}\nframe ms ${percentile(frames, 0.5).toFixed(1)}\ndecode ms p50 ${percentile(decodes, 0.5).toFixed(1)} p95 ${percentile(decodes, 0.95).toFixed(1)}\ncache bytes ${stats.decodedBytes} requests ${stats.requests} transfer bytes ${transferLabel}\npath ${decoder.path()} tier ${tier} aspect ${aspect}`;
     raf = view.requestAnimationFrame(tick);
   };
   raf = view.requestAnimationFrame(tick);

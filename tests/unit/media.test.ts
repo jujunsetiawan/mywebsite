@@ -15,6 +15,207 @@ const data = { schemaVersion: 1, mediaVersion: 'v1', act: 'I', aspect: '16x9', s
 const target = (frame: number) => ({ shot, frame });
 
 describe('media player', () => {
+  it.each(['malformed', 'unavailable'])('recovers %s plate metadata without waiting to return the bitmap', async failure => {
+    let release!: (response: Response) => void;
+    const retry = new Promise<Response>(resolve => { release = resolve; });
+    let attempts = 0;
+    const updated = vi.fn();
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 8,
+      fetcher: async url => {
+        if (!url.endsWith('.json')) return new Response(new Uint8Array(4));
+        if (++attempts > 1) return retry;
+        if (failure === 'unavailable') return new Response(null, { status: 503 });
+        const malformed = structuredClone(data);
+        malformed.shots[0]!.frames[0]!.index = 1;
+        return new Response(JSON.stringify(malformed));
+      },
+      decode: async () => ({ width: 2, height: 1, close() {} } as ImageBitmap),
+    });
+    try {
+      const plate = (await player.requestPlate(target(0), { onUpdate: updated }))!;
+      expect(plate.quad).toBeNull();
+      await vi.waitFor(() => expect(attempts).toBe(2));
+      release(new Response(JSON.stringify(data)));
+      await vi.waitFor(() => expect(updated).toHaveBeenCalledExactlyOnceWith(plate));
+      expect(plate.quad).toEqual(quad);
+    } finally { player.destroy(); }
+  });
+
+  it.each([8, 16])('protects an available still while its neighbor settles within %s bytes', async capacity => {
+    const next = { ...shot, id: 'two', plates: { ...shot.plates, '16x9': 'v1/two/plate.avif' } };
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const firstClose = vi.fn();
+    const stats: number[] = [];
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity,
+      fetcher: async url => {
+        if (url.includes('/two/')) await gate;
+        if (url.endsWith('.json')) return new Response(JSON.stringify({ ...data, shots: [data.shots[0], { ...data.shots[0], id: 'two' }] }));
+        return new Response(new Uint8Array(4));
+      },
+      decode: vi.fn().mockResolvedValueOnce({ width: 2, height: 1, close: firstClose }).mockResolvedValue({ width: 2, height: 1, close() {} }),
+      onStats: value => stats.push(value.decodedBytes),
+    });
+    const seen: string[] = [];
+    const pending = player.requestStills([shot, next], picture => { seen.push(picture.shot); player.commit(picture); });
+    await vi.waitFor(() => expect(seen).toEqual(['one']));
+    release();
+    await pending;
+    expect(seen).toEqual(capacity === 8 ? ['one'] : ['one', 'two']);
+    expect(firstClose).not.toHaveBeenCalled();
+    expect(Math.max(...stats)).toBe(capacity);
+    player.destroy();
+  });
+
+  it.each([true, false])('only publishes late plate metadata while current (%s)', async current => {
+    let resolveMetadata!: (response: Response) => void;
+    const metadata = new Promise<Response>(resolve => { resolveMetadata = resolve; });
+    const updated = vi.fn();
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 16,
+      fetcher: async url => url.endsWith('.json') ? metadata : new Response(new Uint8Array(4)),
+      decode: async () => ({ width: 2, height: 1, close() {} } as ImageBitmap) });
+    const plate = (await player.requestPlate(target(0), { onUpdate: updated }))!;
+    expect(plate.quad).toBeNull();
+    if (!current) player.setVariant('9x16', '540');
+    resolveMetadata(new Response(JSON.stringify(data)));
+    if (current) {
+      await vi.waitFor(() => expect(updated).toHaveBeenCalledWith(plate));
+      expect(plate.quad).toEqual(quad);
+    } else {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(updated).not.toHaveBeenCalled();
+      expect(plate.quad).toBeNull();
+    }
+    player.destroy();
+  });
+
+  it('suppresses temporary plates but not explicit stills when the sequence frame is cached', async () => {
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 16,
+      fetcher: async url => url.endsWith('.json') ? new Response(JSON.stringify(data)) : new Response(new Uint8Array(4)),
+      decode: async () => ({ width: 2, height: 1, close() {} } as ImageBitmap) });
+    expect(await player.request(target(0))).not.toBeNull();
+    expect(await player.requestPlate(target(0), { temporary: true })).toBeNull();
+    expect(await player.requestPlate(target(0))).toMatchObject({ plate: true });
+    player.destroy();
+  });
+
+  it.each(['plate first', 'sequence first'])('releases painted ownership at one-bitmap capacity: %s', async order => {
+    const portrait = { ...shot, aspects: [...shot.aspects, { aspect: '9x16', tiers: [{ tier: '540', width: 1, height: 2, chunkBytes: [4] }] }] };
+    let releasePlate!: () => void, releaseChunk!: () => void;
+    const plateGate = new Promise<void>(resolve => { releasePlate = resolve; });
+    const chunkGate = new Promise<void>(resolve => { releaseChunk = resolve; });
+    const released = vi.fn();
+    const close = vi.fn();
+    const stats: number[] = [];
+    const decode = vi.fn().mockResolvedValueOnce({ width: 2, height: 1, close }).mockImplementation(async () => ({ width: 1, height: 2, close: vi.fn() }));
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 8, decode,
+      onReleaseCommitted: released, onStats: value => stats.push(value.decodedBytes),
+      fetcher: async url => {
+        if (url.endsWith('.json')) return new Response(JSON.stringify({ ...data, aspect: url.includes('9x16') ? '9x16' : '16x9' }));
+        if (url.endsWith('/p.avif')) await plateGate;
+        else if (url.includes('9x16')) await chunkGate;
+        return new Response(new Uint8Array(4));
+      } });
+    const old = (await player.request({ shot: portrait, frame: 0 }))!;
+    player.commit(old);
+    player.setVariant('9x16', '540');
+    const next = { shot: portrait, frame: 1, waitForSpace: true };
+    const plate = player.requestPlate(next, { temporary: true });
+    const frame = player.request(next);
+    if (order === 'plate first') {
+      releasePlate();
+      const still = (await plate)!;
+      expect(still).toMatchObject({ plate: true });
+      player.commit(still);
+      releaseChunk();
+      expect(await frame).toMatchObject({ plate: false });
+      expect(released.mock.calls).toEqual([[old], [still]]);
+    } else {
+      releaseChunk();
+      expect(await frame).toMatchObject({ plate: false });
+      releasePlate();
+      expect(await plate).toBeNull();
+      expect(released.mock.calls).toEqual([[old]]);
+    }
+    expect(close).toHaveBeenCalledOnce();
+    expect(Math.max(...stats)).toBe(8);
+    player.destroy();
+  });
+  it.each(['request', 'requestPlate'] as const)('%s discards a decode from an earlier visit to the same aspect', async method => {
+    let finish!: (bitmap: ImageBitmap) => void;
+    const close = vi.fn();
+    const decode = vi.fn(() => new Promise<ImageBitmap>(resolve => { finish = resolve; }));
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 8,
+      fetcher: async url => url.endsWith('.json') ? new Response(JSON.stringify(data)) : new Response(new Uint8Array(4)), decode });
+    const pending = player[method](target(0));
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledOnce());
+    expect(player.stats().decodedBytes).toBe(8);
+    player.setVariant('9x16', '540');
+    player.setVariant('16x9', '540');
+    finish({ width: 2, height: 1, close } as ImageBitmap);
+    expect(await pending).toBeNull();
+    expect(close).toHaveBeenCalledOnce();
+    expect(player.stats().decodedBytes).toBe(0);
+    player.destroy();
+  });
+
+  it('keeps a committed frame alive while a replacement plate is prepared', async () => {
+    const close = vi.fn();
+    const plateClose = vi.fn();
+    const decode = vi.fn().mockResolvedValueOnce({ width: 2, height: 1, close }).mockResolvedValueOnce({ width: 1, height: 2, close: plateClose });
+    const portrait = { ...shot, aspects: [...shot.aspects, { aspect: '9x16', tiers: [{ tier: '540', width: 1, height: 2, chunkBytes: [4] }] }] };
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 16,
+      fetcher: async url => url.endsWith('.json') ? new Response(JSON.stringify({ ...data, aspect: url.includes('9x16') ? '9x16' : '16x9' })) : new Response(new Uint8Array(4)), decode });
+    const ready = (await player.request({ shot: portrait, frame: 0 }))!;
+    player.commit(ready);
+    player.setVariant('9x16', '540');
+    const plate = await player.requestPlate({ shot: portrait, frame: 1 });
+    expect(plate).toMatchObject({ aspect: '9x16', frame: 0, quad });
+    expect(player.stats().decodedBytes).toBe(16);
+    expect(close).not.toHaveBeenCalled();
+    player.commit(plate!);
+    expect(close).toHaveBeenCalledOnce();
+    expect(plateClose).not.toHaveBeenCalled();
+    player.destroy();
+    expect(plateClose).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the committed picture when the new aspect plate is missing', async () => {
+    const close = vi.fn();
+    const decode = vi.fn(async () => ({ width: 2, height: 1, close } as ImageBitmap));
+    const portrait = { ...shot, aspects: [...shot.aspects, { aspect: '9x16', tiers: [{ tier: '540', width: 1, height: 2, chunkBytes: [4] }] }] };
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 16,
+      fetcher: async url => url.endsWith('/p.avif') ? new Response(null, { status: 404 }) : url.endsWith('.json')
+        ? new Response(JSON.stringify(data)) : new Response(new Uint8Array(4)), decode });
+    player.commit((await player.request({ shot: portrait, frame: 0 }))!);
+    player.setVariant('9x16', '540');
+    expect(await player.requestPlate({ shot: portrait, frame: 0 })).toBeNull();
+    expect(decode).toHaveBeenCalledOnce();
+    expect(player.stats().decodedBytes).toBe(8);
+    expect(close).not.toHaveBeenCalled();
+    player.destroy();
+  });
+
+  it('waits to decode the frame until the plate paints when the shared budget is full', async () => {
+    const portrait = { ...shot, aspects: [...shot.aspects, { aspect: '9x16', tiers: [{ tier: '540', width: 1, height: 2, chunkBytes: [4] }] }] };
+    const samples: number[] = [];
+    const decode = vi.fn().mockResolvedValue({ width: 1, height: 2, close() {} }).mockResolvedValueOnce({ width: 2, height: 1, close() {} });
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 16,
+      fetcher: async url => url.endsWith('.json') ? new Response(JSON.stringify({ ...data, aspect: url.includes('9x16') ? '9x16' : '16x9' })) : new Response(new Uint8Array(4)),
+      decode,
+      onStats: stats => samples.push(stats.decodedBytes) });
+    player.commit((await player.request({ shot: portrait, frame: 0 }))!);
+    player.setVariant('9x16', '540');
+    const target = { shot: portrait, frame: 1, waitForSpace: true };
+    const plate = (await player.requestPlate(target))!;
+    const pending = player.request(target);
+    const frame = await Promise.race([pending, new Promise<'waiting'>(resolve => setTimeout(() => resolve('waiting'), 25))]);
+    expect(frame).toBe('waiting');
+    player.commit(plate);
+    expect(await pending).toMatchObject({ plate: false, frame: 1, aspect: '9x16' });
+    expect(Math.max(...samples)).toBe(16);
+    player.destroy();
+  });
   it('retries invalid metadata on the next request, then stops after two failures', async () => {
     let metadataRequests = 0;
     const fetcher = async (url: string) => {

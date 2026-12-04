@@ -79,7 +79,7 @@ test('Escape from outside the sheet restores Menu focus', async ({ page }) => {
 });
 
 for (const lang of ['id', 'en']) {
-  test(`${lang}: menu controls seek and responsive resize releases the hold`, async ({ page }) => {
+  test(`${lang}: menu controls seek and rotation preserves a hold until closed`, async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();
@@ -91,7 +91,13 @@ for (const lang of ['id', 'en']) {
     await expect(menu).toBeHidden();
     await expect(page.locator('[data-act="III"]')).toBeFocused();
     await trigger.click();
+    const stage = page.locator('[data-film-stage]');
+    const progress = await stage.getAttribute('data-film-progress');
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect(stage).toHaveAttribute('data-film-cause', 'resume');
+    await expect(stage).toHaveAttribute('data-film-progress', progress!);
+    await expect(menu).toBeVisible();
+    await menu.locator('[data-hold-close]').click();
     await expect(menu).toBeHidden();
     await expect(page.locator('.film-bar--top [data-chrome="credit"]')).toBeFocused();
     await expect(trigger).toBeHidden();
@@ -166,7 +172,7 @@ test('breakpoints, control order, state and bar geometry', async ({ page }) => {
   }
 });
 
-test('menu close and responsive cleanup preserve another hold', async ({ page }) => {
+test('rotation preserves stacked holds and closing the menu returns focus to the remaining hold', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await withOtherHold(page);
   const menu = page.locator('[data-hold-panel="menu"]');
@@ -188,6 +194,10 @@ test('menu close and responsive cleanup preserve another hold', async ({ page })
   await trigger.evaluate((element: HTMLElement) => element.click());
   await expect(menu).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(stage).toHaveAttribute('data-film-cause', 'resume');
+  await expect(menu).toBeVisible();
+  await expect(other).toBeVisible();
+  await menu.locator('[data-hold-close]').click();
   await expect(menu).toBeHidden();
   await expect(other).toBeVisible();
   await expect(other.locator('[data-hold-close]')).toBeFocused();

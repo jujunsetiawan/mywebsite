@@ -5,6 +5,7 @@ export interface ScrollAdapterOptions {
   spacer: HTMLElement;
   totalWeight: number;
   onProgress(update: PlayheadUpdate): void;
+  onResizeSettled?(): void;
 }
 
 export interface ScrollAdapter {
@@ -28,13 +29,12 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
   let previousTime = 0;
   let resizeTimer = 0;
   let epoch = 0;
-  let resizing = false;
+  let resizeInput: { target: number; source: InputSource } | null = null;
   let programmaticY: number | null = null;
-  let lastViewportHeight = view.innerHeight || 1;
   let pinned = false;
   let pinnedProgress = 0;
   let pinnedPosition = 0;
-  const geometryAtMount = createScrollGeometry(options.totalWeight, lastViewportHeight);
+  const geometryAtMount = createScrollGeometry(options.totalWeight, view.innerHeight || 1);
 
   const geometry = () => {
     const viewportHeight = view.innerHeight || 1;
@@ -71,7 +71,6 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
 
   const resnap = () => {
     const { viewportHeight, start } = geometry();
-    lastViewportHeight = viewportHeight;
     pinnedPosition = start + geometryAtMount.scrollFromProgress(pinnedProgress, viewportHeight);
     if (Math.abs(view.scrollY - pinnedPosition) < 1) return;
     view.scrollTo({ top: pinnedPosition, behavior: 'auto' });
@@ -79,45 +78,47 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
   };
 
   const publishScroll = () => {
-    if (resizing) return;
+    // Scroll anchoring can run before ResizeObserver (or the window resize event).
+    const inputSource = source;
+    if (observeDimensions()) source = inputSource;
     if (pinned) {
-      resnap();
+      if (!resizeTimer) resnap();
       return;
     }
-    if (source === null && programmaticY !== null && Math.abs(view.scrollY - programmaticY) < 1) return;
+    if (resizeTimer && source === null) return;
+    if (programmaticY !== null && Math.abs(view.scrollY - programmaticY) < 1) return;
     programmaticY = null;
     const { viewportHeight, start } = geometry();
-    lastViewportHeight = viewportHeight;
     target = geometryAtMount.progressFromScroll(view.scrollY - start, viewportHeight);
+    if (resizeTimer) { resizeInput = { target, source }; return; }
     if (source === null && Math.abs(target - current) < 0.0001) return;
     startTick('scroll');
   };
 
-  const publishResume = (scroll: boolean, progress = target) => {
+  const publishResume = (scroll: boolean, progress = target, destination = progress) => {
     view.cancelAnimationFrame(frame);
     frame = 0;
     epoch += 1;
     previousTime = 0;
     const { viewportHeight, start } = geometry();
-    lastViewportHeight = viewportHeight;
     current = progress;
     target = progress;
-    if (scroll) view.scrollTo({ top: start + geometryAtMount.scrollFromProgress(current, viewportHeight), behavior: 'auto' });
+    if (scroll) {
+      view.scrollTo({ top: start + geometryAtMount.scrollFromProgress(destination, viewportHeight), behavior: 'auto' });
+      programmaticY = view.scrollY;
+    }
     options.onProgress({ progress: current, target: current, cause: 'resume', inputSource: source, settled: true });
     source = null;
-    view.setTimeout(() => { resizing = false; }, 0);
   };
 
   const pin = (progress: number) => {
     view.cancelAnimationFrame(frame);
-    view.clearTimeout(resizeTimer);
     frame = 0;
     epoch += 1;
     previousTime = 0;
-    resizing = false;
+    resizeInput = null;
     source = null;
     const { viewportHeight, start } = geometry();
-    lastViewportHeight = viewportHeight;
     pinnedProgress = clamp(progress);
     current = pinnedProgress;
     target = pinnedProgress;
@@ -131,14 +132,12 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     if (!pinned) return;
     pinned = false;
     view.cancelAnimationFrame(frame);
-    view.clearTimeout(resizeTimer);
     frame = 0;
     epoch += 1;
     previousTime = 0;
-    resizing = false;
+    resizeInput = null;
     source = null;
     const { viewportHeight, start } = geometry();
-    lastViewportHeight = viewportHeight;
     current = clamp(progress);
     target = current;
     view.scrollTo({ top: start + geometryAtMount.scrollFromProgress(current, viewportHeight), behavior: 'auto' });
@@ -161,29 +160,49 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     ) source = 'key';
   };
   const scheduleResume = () => {
-    if ((view.innerHeight || 1) === lastViewportHeight) return;
+    if (!resizeTimer) source = null;
     view.clearTimeout(resizeTimer);
-    resizing = true;
-    if (pinned) {
-      const progress = pinnedProgress;
-      resizeTimer = view.setTimeout(() => { resizing = false; pin(progress); }, 120);
-      return;
-    }
-    const progress = current;
-    resizeTimer = view.setTimeout(() => publishResume(true, progress), 120);
+    view.cancelAnimationFrame(frame);
+    frame = 0;
+    epoch += 1;
+    resizeTimer = view.setTimeout(() => {
+      options.onResizeSettled?.();
+      const input = pinned ? null : resizeInput;
+      resizeInput = null;
+      resizeTimer = 0;
+      source = null;
+      const progress = pinned ? pinnedProgress : current;
+      publishResume(true, progress, input?.target ?? progress);
+      if (input && input.target !== current) {
+        target = input.target;
+        source = input.source;
+        startTick('scroll');
+      }
+    }, 120);
   };
 
   view.addEventListener('scroll', publishScroll, { passive: true });
   view.addEventListener('wheel', noteWheel, { passive: true });
   view.addEventListener('wheel', blockHeldInput, { passive: false });
   view.addEventListener('touchstart', noteTouch, { passive: true });
+  view.addEventListener('touchmove', noteTouch, { passive: true });
   view.addEventListener('touchmove', blockHeldInput, { passive: false });
   view.addEventListener('keydown', noteKey);
   view.addEventListener('resize', scheduleResume);
   view.addEventListener('orientationchange', scheduleResume);
   document.addEventListener('fullscreenchange', scheduleResume);
-  const { viewportHeight, start } = geometry();
-  current = geometryAtMount.progressFromScroll(view.scrollY - start, viewportHeight);
+  let width = options.stage.clientWidth, height = options.stage.clientHeight, viewportHeight = view.innerHeight;
+  const observeDimensions = () => {
+    const nextWidth = options.stage.clientWidth, nextHeight = options.stage.clientHeight;
+    if (width === nextWidth && height === nextHeight && viewportHeight === view.innerHeight) return false;
+    width = nextWidth; height = nextHeight; viewportHeight = view.innerHeight;
+    scheduleResume();
+    return true;
+  };
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(observeDimensions);
+  observer?.observe(options.stage);
+  const initial = geometry();
+  current = geometryAtMount.progressFromScroll(view.scrollY - initial.start, initial.viewportHeight);
   target = current;
   publishResume(false);
 
@@ -191,11 +210,10 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     scrollToProgress(progress: number) {
       pinned = false;
       view.cancelAnimationFrame(frame);
-      view.clearTimeout(resizeTimer);
       frame = 0;
       epoch += 1;
       previousTime = 0;
-      resizing = false;
+      resizeInput = null;
       source = null;
       const { viewportHeight, start } = geometry();
       current = progress;
@@ -209,12 +227,14 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
       pinned = false;
     },
     destroy() {
+    observer?.disconnect();
     view.cancelAnimationFrame(frame);
     view.clearTimeout(resizeTimer);
     view.removeEventListener('scroll', publishScroll);
     view.removeEventListener('wheel', noteWheel);
     view.removeEventListener('wheel', blockHeldInput);
     view.removeEventListener('touchstart', noteTouch);
+    view.removeEventListener('touchmove', noteTouch);
     view.removeEventListener('touchmove', blockHeldInput);
     view.removeEventListener('keydown', noteKey);
     view.removeEventListener('resize', scheduleResume);

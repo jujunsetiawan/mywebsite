@@ -64,7 +64,10 @@ const beat = z.strictObject({
   cueIds: z.tuple([]),
 });
 export type Beat = z.infer<typeof beat>;
-export const beatMapSchema = z.strictObject({ beats: z.array(beat).min(1) }).superRefine(({ beats }, ctx) => {
+export const beatMapSchema = z.strictObject({
+  defaults: z.strictObject({ stillCrossfade: z.number().positive().max(1).default(0.04) }).default({ stillCrossfade: 0.04 }),
+  beats: z.array(beat).min(1),
+}).superRefine(({ beats }, ctx) => {
   const seen = new Set<string>();
   const order = new Set<string>();
   for (const [i, { id }] of beats.entries()) {

@@ -50,3 +50,11 @@ it('rejects client data with malformed beats before range or timeline work', () 
     { ...beats[1], scrollWeight: Number.MAX_VALUE, start: 0.5, end: 1 },
   ] })).toBe(false);
 });
+
+it('rejects invalid client crossfade widths on an otherwise valid map', () => {
+  const map = { beats: deriveRanges(beats), defaults: { stillCrossfade: 0.08 } };
+  expect(isBeatMap(map)).toBe(true);
+  for (const stillCrossfade of [undefined, null, '0.08', NaN, Infinity, 0, -0.01, 1.01]) {
+    expect(isBeatMap({ ...map, defaults: { stillCrossfade } })).toBe(false);
+  }
+});

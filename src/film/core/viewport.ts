@@ -1,5 +1,8 @@
 export type FitMode = 'cover' | 'letterbox';
-import type { Quad } from './manifest-types.ts';
+import type { Aspect, Quad } from './manifest-types.ts';
+
+export const stageAspect = (width: number, height: number): Aspect => height > width ? '9x16' : '16x9';
+export const aspectRatio = (aspect: Aspect): number => aspect === '9x16' ? 9 / 16 : 16 / 9;
 
 export interface ViewportInput {
   frameWidth: number;
