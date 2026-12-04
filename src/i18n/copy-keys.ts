@@ -33,6 +33,7 @@ export const COPY_KEYS = [
   'film.cc',
   'film.fullscreen',
   'film.motion',
+  'film.motion-reduced',
   'film.tier',
   'film.language',
   'page.home.title',

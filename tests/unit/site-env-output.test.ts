@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -6,6 +7,7 @@ import type { SiteConfig } from '../../config/site.schema.ts';
 import { checkI18nRoutesDir } from '../../scripts/checks/i18n-routes.ts';
 import { checkSeoDir } from '../../scripts/checks/seo.ts';
 import { listFiles } from '../../scripts/budgets/static-assets.ts';
+import { diskReader, measureFirstLoad } from '../../scripts/budgets/first-load.ts';
 import { isNotFoundPath } from '../../src/seo/sitemap.ts';
 import { headersFile, NOINDEX_HEADER_LINE, robotsTxt, writeEnvOutput } from '../../src/integrations/site-env.ts';
 import { astroBuild, repoRoot } from './helpers/astro-build.ts';
@@ -14,8 +16,9 @@ const sharedHeaders = readFileSync(path.join(repoRoot, 'public/_headers'), 'utf8
 const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'site-env-'));
 
 const BEACON_SRC = 'https://static.cloudflareinsights.com/beacon.min.js';
+const bootHash = sharedHeaders.match(/'sha256-[^']+'/g)?.[0] ?? '';
 const CSP =
-  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com https://*.hcaptcha.com https://api.web3forms.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com";
+  `default-src 'self'; script-src 'self' ${bootHash} https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com https://*.hcaptcha.com https://api.web3forms.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com`;
 const PREVIEW_HEADERS = `/*\n  X-Robots-Tag: noindex\n  Content-Security-Policy: ${CSP}\n`;
 const PRODUCTION_ROBOTS =
   'User-agent: *\nAllow: /\nSitemap: https://jun-portfolio.example.workers.dev/sitemap-index.xml\n';
@@ -117,6 +120,14 @@ describe('astro build per SITE_ENV', () => {
       expect(html).toContain('<meta name="robots" content="noindex">');
       expect(countBeacons(html)).toBe(0);
       expect(html).not.toMatch(/<style/);
+      const script = html.match(/<head>[\s\S]*?<script data-film-boot>([^<]+)<\/script>/)?.[1];
+      expect(script).toBeDefined();
+      const hash = `'sha256-${createHash('sha256').update(script!).digest('base64')}'`;
+      expect(read('_headers').match(/script-src ([^;]+)/)?.[1]?.match(/'sha256-[^']+'/g)).toEqual([hash]);
+      const budget = measureFirstLoad(`${lang}/index.html`, diskReader(outDir('preview')));
+      expect(budget.files).toContainEqual(expect.objectContaining({ path: `${lang}/index.html`, rawBytes: Buffer.byteLength(html) }));
+      expect(budget.ok).toBe(true);
+      expect(read(`${lang}/privasi/index.html`)).not.toContain('data-film-boot');
     }
     expect(read('_headers')).toBe(PREVIEW_HEADERS);
     expect(read('robots.txt')).toBe('User-agent: *\nDisallow: /\n');

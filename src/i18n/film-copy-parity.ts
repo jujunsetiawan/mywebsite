@@ -13,6 +13,9 @@ export function assertFilmCopyParity(renderedKeys: Iterable<string>, copy: Recor
 export function renderedFilmKeys(html: string): Set<string> {
   const keys = new Set<string>();
   for (const match of html.matchAll(/\sdata-i18n="([^"]+)"/g)) keys.add(match[1]!);
+  for (const match of html.matchAll(/\sdata-i18n-motion="([^"]+)"/g)) {
+    for (const key of match[1]!.split(';')) keys.add(key);
+  }
   for (const match of html.matchAll(/\sdata-i18n-attr="([^"]+)"/g)) {
     for (const binding of match[1]!.split(';')) {
       const separator = binding.indexOf(':');

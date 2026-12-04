@@ -13,6 +13,7 @@ for (const [aspect, mode, handoff] of [
   test(handoff ? 'retains the full-motion picture until both reduced stills are ready' : `reduced still playback is reversible in ${mode} ${aspect}`, async ({ page }) => {
     const portrait = aspect === '9x16';
     await page.setViewportSize(portrait ? { width: 390, height: 844 } : { width: 900, height: 560 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     const [width, height] = portrait ? [270, 480] : [960, 540];
     const dir = mkdtempSync(join(tmpdir(), 'film-stills-'));
     const colors = new Map<string, Buffer>();
@@ -46,8 +47,8 @@ for (const [aspect, mode, handoff] of [
     await page.route('**/_astro/index.astro*js', route => route.fulfill({ contentType: 'text/javascript', body: `import { mountIsland } from '/__film/island.ts'; mountIsland(document);` }));
     await page.route('**/__film/**/*.ts', async route => {
       const relative = new URL(route.request().url()).pathname.slice('/__film/'.length);
-      let source = readFileSync(join('src/film', relative), 'utf8');
-      if (relative === 'island.ts') source = source.replace('const store = createFilmStore(timeline);', 'const store = createFilmStore(timeline); window.__filmTestStore = store;').replaceAll('import.meta.env.DEV', 'false');
+      let source = readFileSync(join('src/film', relative), 'utf8').replaceAll('import.meta.env.DEV', 'false');
+      if (relative === 'island.ts') source = source.replace('const store = createFilmStore(timeline);', 'const store = createFilmStore(timeline); window.__filmTestStore = store;');
       if (relative === 'core/capability.ts' && mode === 'lite') source = source.replace("mode: 'cinematic',", "mode: 'lite',");
       const body = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
       await route.fulfill({ contentType: 'text/javascript', body });
@@ -86,9 +87,13 @@ for (const [aspect, mode, handoff] of [
     try {
       await page.goto('/id/');
       await page.waitForFunction(() => (window as any).__filmTestStore);
-      const motion = (value: string) => page.evaluate(value => (window as any).__filmTestStore.setMotion(value), value);
+      const motion = async (value: string) => {
+        const button = page.locator('[data-chrome="motion"]');
+        await button.click();
+        await expect(page.locator('html')).toHaveAttribute('data-motion', value);
+      };
       if (handoff) { releaseSequence(); releaseMetadata(); }
-      else await motion('reduced');
+      else await page.locator('[data-entry-motion]').click();
       await page.locator('[data-entry-start]').click();
       const stage = page.locator('[data-film-stage]');
       const canvas = stage.locator('canvas');
@@ -107,10 +112,11 @@ for (const [aspect, mode, handoff] of [
         const reports = async () => Number(await stage.getAttribute('data-test-media-reports'));
         const before = await reports();
         const transform = await canvas.evaluate(el => {
-          (window as any).__filmTestStore.setMotion('reduced');
+          document.querySelector<HTMLButtonElement>('[data-chrome="motion"]')!.click();
           return getComputedStyle(el).transform;
         });
         expect(transform).toBe('matrix(1, 0, 0, 1, 0, 0)');
+        await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
         await expect.poll(() => requests.some(path => path.includes('/act-two/') && path.endsWith('/plate.avif'))).toBe(true);
         // The outgoing plate reserves its bytes and finishes decoding while the incoming fetch is blocked.
         await expect.poll(reports).toBeGreaterThanOrEqual(before + 2);

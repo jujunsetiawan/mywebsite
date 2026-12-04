@@ -390,6 +390,25 @@ html[data-film-active] body > .bar { visibility: hidden; }
 }
 .film-control[aria-disabled="true"] { cursor: default; }
 .film-control[data-chrome="cc"][aria-pressed="true"] { color: var(--ink-primary); text-decoration: underline; text-underline-offset: 4px; }
+[data-chrome="motion"] { text-transform: uppercase; }
+[data-motion="reduced"] :is([data-entry-motion], [data-chrome="motion"]) {
+  color: var(--ink-primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+:root[data-motion="reduced"] .film-stage :is(canvas, .terminal-screen) {
+  animation: none;
+  transition: none;
+}
+
+/* The OS is a CSS fallback only when neither the head boot nor island ran. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) .film-stage :is(canvas, .terminal-screen) {
+    animation: none;
+    transition: none;
+  }
+}
 
 .film-text.caption-active {
   position: fixed;

@@ -5,6 +5,7 @@ import { beaconToken, isIndexable } from '../../config/site.schema.ts';
 import { alternates, canonical, otherLocale } from '../i18n/routes.ts';
 import { t } from '../i18n/copy.ts';
 import { OG_HEIGHT, OG_LOCALES, OG_WIDTH, ogImageUrl, siteImagePath } from '../og/paths.ts';
+import { FILM_BOOT } from '../film/boot.ts';
 
 interface Props {
   lang: Locale;
@@ -52,6 +53,7 @@ const siteName = await t('page.home.title', lang);
 <html lang={lang}>
   <head>
     <meta charset="utf-8" />
+    {Astro.props.film && <script is:inline data-film-boot set:html={FILM_BOOT} />}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     {noindex && <meta name="robots" content="noindex" />}
     <title data-i18n={Astro.props.film ? 'page.home.title' : undefined}>{title}</title>

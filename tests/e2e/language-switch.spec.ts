@@ -6,6 +6,27 @@ async function showTools(page: Page) {
   if (await trigger.isVisible() && !(await page.locator('[data-hold-panel="menu"]').isVisible())) await trigger.click();
 }
 
+test('updates the active motion label in the reflow Menu without changing the mode', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/id/');
+  await page.locator('[data-entry-start]').click();
+  await showTools(page);
+  const motion = page.locator('[data-hold-panel="menu"] [data-chrome="motion"]');
+  await expect(motion).toHaveText('Gerak: penuh');
+  await motion.focus();
+  await page.keyboard.press('Space');
+  await expect(motion).toHaveAttribute('aria-pressed', 'true');
+  await expect(motion).toHaveCSS('text-decoration-line', 'underline');
+  await expect(motion).toHaveCSS('text-transform', 'uppercase');
+  const box = (await motion.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await page.locator('[data-film-language="en"]').click();
+  await expect(motion).toHaveText('Motion: reduced');
+  await expect(motion).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-entry-motion]')).toHaveText('Motion: reduced');
+});
+
 async function prepareSubmission(page: Page) {
   await page.addInitScript(() => {
     Object.assign(window, { hcaptcha: { render: () => 0, getResponse: () => 'test-captcha-token' } });

@@ -2,7 +2,9 @@ import type { Timeline } from './timeline.ts';
 import type { Aspect, MediaTier } from './manifest-types.ts';
 
 export type FilmCause = 'scroll' | 'resume' | 'seek' | 'boot' | 'clamp';
-export type Motion = 'full' | 'reduced';
+export const MOTION_MODES = ['full', 'reduced'] as const;
+export type Motion = (typeof MOTION_MODES)[number];
+export const isMotion = (value: unknown): value is Motion => MOTION_MODES.some(mode => value === mode);
 
 export const HOLD_REASONS = ['game', 'nameCard', 'hub', 'menu'] as const;
 export type HoldReason = (typeof HOLD_REASONS)[number];
@@ -33,6 +35,7 @@ export interface FilmStore {
   subscribe(listener: (snapshot: Readonly<FilmSnapshot>) => void): () => void;
   subscribeProgress(listener: (transition: ProgressTransition) => void): () => void;
   subscribeHolds(listener: (change: Readonly<HoldChange>) => void): () => void;
+  subscribeExplicitMotion(listener: (motion: Motion) => void): () => void;
   getHolds(): readonly HoldReason[];
   addHold(reason: HoldReason): void;
   releaseHold(reason: HoldReason): void;
@@ -41,7 +44,7 @@ export interface FilmStore {
   setProgress(progress: number, cause: FilmCause): void;
   setAspect(aspect: Aspect): void;
   setTier(tier: MediaTier): void;
-  setMotion(motion: Motion): void;
+  setMotion(motion: Motion, source?: 'explicit'): void;
   setCc(enabled: boolean): void;
 }
 
@@ -55,6 +58,7 @@ export function createFilmStore(timeline: Timeline): FilmStore {
   const listeners = new Set<(next: Readonly<FilmSnapshot>) => void>();
   const progressListeners = new Set<(transition: ProgressTransition) => void>();
   const holdListeners = new Set<(change: Readonly<HoldChange>) => void>();
+  const explicitMotionListeners = new Set<(motion: Motion) => void>();
   const update = (next: FilmSnapshot) => {
     snapshot = Object.freeze(next);
     listeners.forEach(listener => listener(snapshot));
@@ -82,6 +86,10 @@ export function createFilmStore(timeline: Timeline): FilmStore {
     subscribeHolds: listener => {
       holdListeners.add(listener);
       return () => holdListeners.delete(listener);
+    },
+    subscribeExplicitMotion: listener => {
+      explicitMotionListeners.add(listener);
+      return () => explicitMotionListeners.delete(listener);
     },
     getHolds: () => holds,
     addHold: reason => {
@@ -114,7 +122,10 @@ export function createFilmStore(timeline: Timeline): FilmStore {
     setProgress: updateProgress,
     setAspect: aspect => { if (aspect !== snapshot.aspect) update({ ...snapshot, aspect, cause: 'resume' }); },
     setTier: tier => update({ ...snapshot, tier }),
-    setMotion: motion => update({ ...snapshot, motion }),
+    setMotion: (motion, source) => {
+      update({ ...snapshot, motion });
+      if (source === 'explicit') explicitMotionListeners.forEach(listener => listener(motion));
+    },
     setCc: cc => update({ ...snapshot, cc }),
   };
 }

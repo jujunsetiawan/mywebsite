@@ -12,9 +12,11 @@ import { mountFilmLifecycle } from './adapters/lifecycle.ts';
 import { mountFilmLanguage } from './adapters/i18n.ts';
 import type { FilmCopy } from './adapters/language-switch.ts';
 import { publishTransitions } from './adapters/transitions.ts';
+import { browserFilmStorage } from './adapters/storage.ts';
+import { browserMotionPreference } from './adapters/motion-preference.ts';
 import { isBeatMap, totalWeight, type BeatMap } from './core/beat-map.ts';
 import { selectAsset } from './core/assets.ts';
-import { resolveCapability } from './core/capability.ts';
+import { connectMotion, resolveCapability } from './core/capability.ts';
 import { isManifest, isMonitorFrames, type MonitorFrames, type MediaShot } from './core/manifest-types.ts';
 import { resolveViewport, stageAspect } from './core/viewport.ts';
 import { createFilmStore } from './core/store.ts';
@@ -28,10 +30,14 @@ import { describeTransitions } from './systems/crossings.ts';
 import { breatheQuad, describeAmbient } from './systems/ambient.ts';
 
 export function mountIsland(root: Document) {
-  let copy: FilmCopy = {};
-  try { copy = JSON.parse(root.querySelector('#film-copy')?.textContent ?? '{}') as FilmCopy; } catch { /* leave the static page usable */ }
+  let copy: FilmCopy | undefined;
+  try {
+    const initial: unknown = JSON.parse(root.querySelector('#film-copy')?.textContent ?? 'null');
+    if (initial && typeof initial === 'object' && !Array.isArray(initial) &&
+        Object.values(initial).every(value => typeof value === 'string')) copy = initial as FilmCopy;
+  } catch { /* leave the static page usable */ }
   const form = root.querySelector<HTMLFormElement>('#contact-form');
-  if (form) wireForm(form, (key) => copy[key] ?? key);
+  if (form) wireForm(form, (key) => copy?.[key] ?? key);
 
   const host = root.querySelector<HTMLElement>('[data-film-stage]');
   const spacer = root.querySelector<HTMLElement>('[data-film-spacer]');
@@ -48,12 +54,18 @@ export function mountIsland(root: Document) {
     return null;
   }
   if (!isManifest(assets) || !isBeatMap(map)) return null;
-  const capability = resolveCapability(assets);
+  const view = root.defaultView;
+  const storage = view ? browserFilmStorage(view) : undefined;
+  const source = view ? browserMotionPreference(view) : undefined;
+  const savedMotion = storage?.read('motion');
+  const capability = resolveCapability(assets, source, savedMotion);
   if (!capability) return null;
   const timeline = buildTimeline(map, assets);
-  const view = root.defaultView;
   if (timeline && view) {
     const store = createFilmStore(timeline);
+    const stopMotion = connectMotion(store, source, savedMotion, motion => storage?.write('motion', motion));
+    root.documentElement.dataset.tier = capability.mode;
+    root.documentElement.dataset.motion = store.getSnapshot().motion;
     store.subscribeProgress(({ from, to, cause }) => {
       publishTransitions(host, describeTransitions(timeline, from, to, cause));
     });
@@ -108,6 +120,7 @@ export function mountIsland(root: Document) {
     view.addEventListener('pagehide', event => {
       if (event.persisted) return;
       disposed = true;
+      stopMotion();
       hud?.destroy();
       scroll.destroy();
       canvas?.destroy();
@@ -279,7 +292,7 @@ export function mountIsland(root: Document) {
     store.subscribe((state) => {
       host.dataset.filmProgress = String(state.progress);
       host.dataset.filmCause = state.cause;
-      root.documentElement.dataset.motion = state.motion;
+      if (root.documentElement.dataset.motion !== state.motion) root.documentElement.dataset.motion = state.motion;
       if (state.motion !== lastMotion) canvas?.resetTransform();
       if (state.motion === 'reduced' && animation) { view.cancelAnimationFrame(animation); animation = 0; }
       offerPresentation?.toggleAttribute('data-active', host.hasAttribute('data-activated') && timeline.resolve(state.progress).beat === 'offer');
@@ -302,9 +315,31 @@ export function mountIsland(root: Document) {
     });
     const chrome = mountChrome(root, timeline, store, scroll);
     const captions = mountCaptions(root, timeline, store);
-    mountFilmLanguage(root, next => { copy = next; }, captions.render);
+    if (copy) mountFilmLanguage(root, copy, next => { copy = next; }, captions.render);
+    const motionControls = root.querySelectorAll<HTMLButtonElement>('[data-i18n-motion]');
+    let renderedMotion: ReturnType<typeof store.getSnapshot>['motion'] | undefined;
+    const renderMotion = () => {
+      renderedMotion = store.getSnapshot().motion;
+      const reduced = renderedMotion === 'reduced';
+      const pressed = String(reduced);
+      for (const button of motionControls) {
+        if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+        const key = button.dataset.i18nMotion?.split(';')[reduced ? 1 : 0];
+        const label = key === undefined ? undefined : copy?.[key];
+        if (label !== undefined && label !== button.textContent) button.textContent = label;
+      }
+    };
+    for (const button of motionControls) button.addEventListener('click', () => {
+      store.setMotion(store.getSnapshot().motion === 'full' ? 'reduced' : 'full', 'explicit');
+    });
+    store.subscribe(({ motion }) => { if (motion !== renderedMotion) renderMotion(); });
+    root.addEventListener('film-language-change', renderMotion);
+    renderMotion();
     mountHolds(root, store, scroll);
-    const media = view.matchMedia('(max-width: 320px), (max-height: 480px)');
+    let media: MediaQueryList | undefined;
+    try { media = view.matchMedia('(max-width: 320px), (max-height: 480px)'); } catch { /* Use viewport dimensions. */ }
+    const trackedMedia = typeof media?.addEventListener === 'function' ? media : undefined;
+    const isCompact = () => trackedMedia?.matches ?? (view.innerWidth <= 320 || view.innerHeight <= 480);
     const topBar = root.querySelector<HTMLElement>('.film-bar--top');
     const bottomBar = root.querySelector<HTMLElement>('.film-bar--bottom');
     const topControls = topBar?.querySelector<HTMLElement>('.film-scroll-controls');
@@ -313,7 +348,7 @@ export function mountIsland(root: Document) {
     const menuPanel = root.querySelector<HTMLElement>('[data-hold-panel="menu"]');
     const reflow = () => {
       if (!topControls || !bottomControls || !menuControls || !topBar || !bottomBar) return;
-      if (media.matches) {
+      if (isCompact()) {
         if (topControls.parentElement === menuControls) return;
         const focusWasInChrome = topControls.contains(root.activeElement) || bottomControls.contains(root.activeElement);
         menuControls.append(topControls, bottomControls);
@@ -334,17 +369,15 @@ export function mountIsland(root: Document) {
       }
     };
     store.subscribeHolds(({ holds, cause }) => {
-      if (holds.includes('menu') || media.matches || topControls?.parentElement !== menuControls) return;
+      if (holds.includes('menu') || isCompact() || topControls?.parentElement !== menuControls) return;
       reflow();
       if (cause === 'hold' && holds.length === 0) topControls?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
     });
-    media.addEventListener('change', reflow);
+    if (trackedMedia) trackedMedia.addEventListener('change', reflow);
+    else view.addEventListener('resize', reflow);
     reflow();
     mountKeyboard(root, host, destination => { chrome[destination](); }, () => store.getHolds().length > 0);
     store.setTier(capability.tier);
-    store.setMotion(capability.motion);
-    root.documentElement.dataset.tier = capability.mode;
-    root.documentElement.dataset.motion = capability.motion;
     host.addEventListener('filmseek', (event) => {
       const beatId = (event as CustomEvent<string>).detail;
       if (store.seek(beatId)) scroll.scrollToProgress(store.getSnapshot().progress);
@@ -370,9 +403,11 @@ export function mountIsland(root: Document) {
       };
       const startContainer = entry.querySelector<HTMLElement>('[data-entry-start-container]');
       if (startContainer) startContainer.hidden = false;
+      const motionContainer = entry.querySelector<HTMLElement>('[data-entry-motion-container]');
+      if (motionContainer) motionContainer.hidden = false;
       entry.addEventListener('keydown', event => {
         if (event.key !== 'Tab') return;
-        const controls = Array.from(entry.querySelectorAll<HTMLElement>('#entry-title, [data-entry-start], [data-entry-skip], [data-entry-contact]'));
+        const controls = Array.from(entry.querySelectorAll<HTMLElement>('#entry-title, [data-entry-start], [data-entry-motion], [data-entry-skip], [data-entry-contact]'));
         const index = controls.indexOf(root.activeElement as HTMLElement);
         const next = event.shiftKey ? (index <= 0 ? controls.length - 1 : index - 1) : (index + 1) % controls.length;
         if (controls[next]) {

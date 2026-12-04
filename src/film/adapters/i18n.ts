@@ -4,13 +4,11 @@ import { replaceFilmLanguage } from './url.ts';
 
 type Language = 'id' | 'en';
 
-export function mountFilmLanguage(root: Document, onCopy: (copy: FilmCopy) => void, refreshCaptions: () => void): void {
+export function mountFilmLanguage(root: Document, initial: FilmCopy, onCopy: (copy: FilmCopy) => void, refreshCaptions: () => void): void {
   const view = root.defaultView;
-  const initial = root.querySelector('#film-copy')?.textContent;
   const language = root.documentElement.lang;
-  if (!view || !initial || (language !== 'id' && language !== 'en')) return;
-  let copy: FilmCopy;
-  try { copy = JSON.parse(initial) as FilmCopy; } catch { return; }
+  if (!view || (language !== 'id' && language !== 'en')) return;
+  let copy = initial;
   const change = createLanguageSwitch(language, copy, async target => {
     const response = await view.fetch(`/film-copy/${target}.json`);
     if (!response.ok) throw new Error('Film translation unavailable');

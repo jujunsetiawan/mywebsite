@@ -33,12 +33,11 @@ async function useFilmFixture(page: Page, monitorLoop = false) {
   ` }));
   await page.route('**/__film/**/*.ts', async route => {
     const relative = new URL(route.request().url()).pathname.slice('/__film/'.length);
-    let source = await readFile(resolve('src/film', relative), 'utf8');
+    let source = (await readFile(resolve('src/film', relative), 'utf8')).replaceAll('import.meta.env.DEV', 'false');
     if (relative === 'island.ts') {
       const needle = 'const store = createFilmStore(timeline);';
       if (!source.includes(needle)) throw new Error('Film store fixture injection point missing');
       source = source.replace(needle, `${needle}\n    (window as any).__filmTestStore = store;`);
-      source = source.replaceAll('import.meta.env.DEV', 'false');
     }
     const body = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
     await route.fulfill({ contentType: 'text/javascript', body });

@@ -1,8 +1,13 @@
 // Local build (SITE_ENV unset → development) served by `wrangler dev`.
 import { expect, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
 
-const CSP =
-  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com https://*.hcaptcha.com https://api.web3forms.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com";
+function expectedPolicy(html: string) {
+  const boot = html.match(/<script data-film-boot>([^<]+)<\/script>/)?.[1];
+  expect(boot).toBeDefined();
+  const hash = `'sha256-${createHash('sha256').update(boot!).digest('base64')}'`;
+  return `default-src 'self'; script-src 'self' ${hash} https://static.cloudflareinsights.com https://js.hcaptcha.com https://newassets.hcaptcha.com; connect-src 'self' https://cloudflareinsights.com https://hcaptcha.com https://*.hcaptcha.com https://api.web3forms.com; img-src 'self' data:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' https://hcaptcha.com https://newassets.hcaptcha.com; form-action 'self' https://api.web3forms.com`;
+}
 
 for (const lang of ['id', 'en'] as const) {
   test(`/${lang}/ sets no cookies, sends the CSP and triggers no CSP violations`, async ({ page }) => {
@@ -22,7 +27,7 @@ for (const lang of ['id', 'en'] as const) {
     expect(response?.status()).toBe(200);
     const headers = await response!.allHeaders();
     expect(headers['set-cookie']).toBeUndefined();
-    expect(headers['content-security-policy']).toBe(CSP);
+    expect(headers['content-security-policy']).toBe(expectedPolicy(await response!.text()));
 
     await page.waitForLoadState('load');
     expect(await page.evaluate(() => document.cookie)).toBe('');
@@ -49,7 +54,7 @@ test('robots.txt disallows crawling in a non-production build', async ({ request
 test('paths outside /media/* are served as static assets, not by the Worker', async ({ request }) => {
   // `_headers` rules apply to static-asset responses only, never to Worker responses.
   const page = await request.get('/id/');
-  expect(page.headers()['content-security-policy']).toBe(CSP);
+  expect(page.headers()['content-security-policy']).toBe(expectedPolicy(await page.text()));
   const media = await request.get('/media/smoke/ping.bin');
   expect(media.headers()['content-security-policy']).toBeUndefined();
   // A non-/media path that the Worker would answer with its text/plain 404 is

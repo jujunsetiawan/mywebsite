@@ -171,7 +171,7 @@ for (const lang of ['id', 'en'] as const) {
     await showFilmMenu(page);
     const stage = page.locator('[data-film-stage]');
     const toolbar = page.locator('.film-scroll-controls');
-    for (const key of ['projects', 'awards', 'mute', 'fullscreen', 'motion', 'tier']) {
+    for (const key of ['projects', 'awards', 'mute', 'fullscreen', 'tier']) {
       const control = toolbar.locator(`[data-chrome="${key}"]`);
       await expect(control).toHaveAttribute('aria-disabled', 'true');
       const before = await stage.getAttribute('data-film-progress');
@@ -414,7 +414,7 @@ for (const lang of ['id', 'en'] as const) {
     await expect(dialog).toContainText(lang === 'id' ? 'Malam ini, kamu adalah Jun.' : 'Tonight, you are Jun.');
     expect(await page.evaluate(() => (window as any).filmDraws)).toBe(0);
     expect(requests.some(url => /\/media\/|\/frames\/|beat-map\.json|asset-manifest/.test(url))).toBe(false);
-    await dialog.getByRole('button').click();
+    await dialog.getByRole('button', { name: lang === 'id' ? 'Masuk' : 'Enter', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(page.locator('header')).not.toHaveAttribute('inert');
     await expect(page.locator('[data-offer-presentation]')).not.toHaveAttribute('inert');
@@ -437,6 +437,8 @@ for (const lang of ['id', 'en'] as const) {
     await page.goto(`/${lang}/`);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-entry-motion]')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-entry-skip]')).toBeFocused();
     await page.keyboard.press('Enter');
@@ -535,7 +537,7 @@ for (const lang of ['id', 'en'] as const) {
   test(`/${lang}/ keyboard entry order and hit areas`, async ({ page }) => {
     await page.goto(`/${lang}/`);
     const dialog = page.getByRole('dialog');
-    for (const selector of ['#entry-title', '[data-entry-start]', '[data-entry-skip]', '[data-entry-contact]']) {
+    for (const selector of ['#entry-title', '[data-entry-start]', '[data-entry-motion]', '[data-entry-skip]', '[data-entry-contact]']) {
       await page.keyboard.press('Tab');
       const item = dialog.locator(selector);
       await expect(item).toBeFocused();
@@ -558,7 +560,7 @@ for (const lang of ['id', 'en'] as const) {
     });
     await page.goto(`/${lang}/`);
     await expect(page.locator('[data-entry-contact]')).toHaveCount(0);
-    for (const selector of ['#entry-title', '[data-entry-start]', '[data-entry-skip]', '#entry-title']) {
+    for (const selector of ['#entry-title', '[data-entry-start]', '[data-entry-motion]', '[data-entry-skip]', '#entry-title']) {
       await page.keyboard.press('Tab');
       await expect(page.locator(selector)).toBeFocused();
     }

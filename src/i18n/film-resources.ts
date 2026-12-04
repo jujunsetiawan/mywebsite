@@ -21,7 +21,7 @@ export async function filmResources(lang: Locale): Promise<Record<string, string
     'chrome.awards', 'chrome.footer-label', 'chrome.privacy', 'chrome.lang-switch-label',
     'film.chapter-start', 'film.chapter-alone', 'film.chapter-tense', 'film.chapter-success',
     'film.chapter-ending', 'film.chapters', 'film.controls', 'film.hold-close', 'film.menu',
-    'film.mute', 'film.cc', 'film.fullscreen', 'film.motion', 'film.tier', 'film.language',
+    'film.mute', 'film.cc', 'film.fullscreen', 'film.motion', 'film.motion-reduced', 'film.tier', 'film.language',
     'page.home.title', 'page.home.intro', 'page.home.description',
     'page.home.projects-heading', 'page.home.awards-heading',
   ];

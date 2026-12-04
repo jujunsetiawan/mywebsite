@@ -8,12 +8,14 @@
 //
 // It also moves the per-language not-found pages into place (Stories 1.6, 1.8).
 import { readdir, readFile, rename, rmdir, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AstroIntegration } from 'astro';
 import { isIndexable, type SiteConfig } from '../../config/site.schema.ts';
 import { LOCALES } from '../content/schemas.ts';
 import { sitemapIndexUrl } from '../seo/sitemap.ts';
+import { FILM_BOOT } from '../film/boot.ts';
 
 export const NOINDEX_HEADER_LINE = '  X-Robots-Tag: noindex';
 
@@ -51,6 +53,22 @@ export async function writeEnvOutput(distDir: string, config: SiteConfig): Promi
   }
   await writeFile(headersPath, headersFile(shared, config));
   await writeFile(path.join(distDir, 'robots.txt'), robotsTxt(config));
+}
+
+async function verifyFilmBootPolicy(distDir: string): Promise<void> {
+  const headers = await readFile(path.join(distDir, '_headers'), 'utf8');
+  const sources = headers.match(/\bscript-src\s+([^;\r\n]+)/)?.[1]?.split(/\s+/) ?? [];
+  const hash = `'sha256-${createHash('sha256').update(FILM_BOOT).digest('base64')}'`;
+  const inlineSources = sources.filter(source => /^'(?:sha\d+-|nonce-|unsafe-inline')/.test(source));
+  if (inlineSources.length !== 1 || inlineSources[0] !== hash) {
+    throw new Error(`site-env: script-src must authorize exactly the film boot hash ${hash}`);
+  }
+  for (const lang of LOCALES) {
+    const html = await readFile(path.join(distDir, lang, 'index.html'), 'utf8');
+    if (!html.split('</head>', 1)[0]?.includes(`<script data-film-boot>${FILM_BOOT}</script>`)) {
+      throw new Error(`site-env: /${lang}/ is missing the exact authorized film boot in its head`);
+    }
+  }
 }
 
 /** Per-language not-found pages: dist-relative directory (under `<lang>/`) and their Astro source. */
@@ -113,6 +131,7 @@ export default function siteEnv(config: SiteConfig): AstroIntegration {
         const moved = await moveNotFoundPages(distDir);
         logger.info(`not-found pages: ${moved.join(', ')}`);
         await writeEnvOutput(distDir, config);
+        await verifyFilmBootPolicy(distDir);
         logger.info(`env "${config.env}": robots.txt ${isIndexable(config) ? 'allows' : 'disallows'} crawling`);
       },
     },

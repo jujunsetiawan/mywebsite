@@ -58,6 +58,7 @@ const initialCopy = JSON.stringify(await filmResources(lang)).replaceAll('<', '\
       <p id="entry-instruction" class="visually-hidden" data-i18n="entry.instruction">{entryInstruction}</p>
       <div class="film-entry-actions">
         <span hidden data-entry-start-container><button type="button" data-entry-start data-i18n="entry.enter">{entryEnter}</button></span>
+        <span hidden data-entry-motion-container><button type="button" class="t-ui-caps" data-entry-motion data-i18n-motion="film.motion;film.motion-reduced" aria-pressed="false">{await t('film.motion', lang)}</button></span>
         <a class="t-ui-caps" href="#film-ending" data-entry-skip data-i18n="entry.skip">{entrySkip}</a>
         {contact !== null && <a class="t-ui-caps" href="#hubungi" data-entry-contact data-i18n="entry.contact">{entryContact}</a>}
       </div>
