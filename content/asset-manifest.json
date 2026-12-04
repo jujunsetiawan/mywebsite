@@ -76,16 +76,16 @@
    },
    "liteLayers": {
     "16x9": [
-     "test-2026-12-03-v6/act-one/16x9/lite-room.png",
-     "test-2026-12-03-v6/act-one/16x9/lite-glass.png",
-     "test-2026-12-03-v6/act-one/16x9/lite-city.png",
-     "test-2026-12-03-v6/act-one/16x9/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-one/16x9/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-one/16x9/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-one/16x9/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-one/16x9/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.26276,0.208214],[0.46276,0.208214],[0.46276,0.563769],[0.26276,0.563769]]}
     ],
     "9x16": [
-     "test-2026-12-03-v6/act-one/9x16/lite-room.png",
-     "test-2026-12-03-v6/act-one/9x16/lite-glass.png",
-     "test-2026-12-03-v6/act-one/9x16/lite-city.png",
-     "test-2026-12-03-v6/act-one/9x16/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-one/9x16/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-one/9x16/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-one/9x16/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-one/9x16/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.07824,0.33587],[0.433796,0.33587],[0.433796,0.53587],[0.07824,0.53587]]}
     ]
    },
    "flashMarkers": [],
@@ -173,16 +173,16 @@
    },
    "liteLayers": {
     "16x9": [
-     "test-2026-12-03-v6/act-two/16x9/lite-room.png",
-     "test-2026-12-03-v6/act-two/16x9/lite-glass.png",
-     "test-2026-12-03-v6/act-two/16x9/lite-city.png",
-     "test-2026-12-03-v6/act-two/16x9/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-two/16x9/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-two/16x9/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-two/16x9/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-two/16x9/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.26276,0.208214],[0.46276,0.208214],[0.46276,0.563769],[0.26276,0.563769]]}
     ],
     "9x16": [
-     "test-2026-12-03-v6/act-two/9x16/lite-room.png",
-     "test-2026-12-03-v6/act-two/9x16/lite-glass.png",
-     "test-2026-12-03-v6/act-two/9x16/lite-city.png",
-     "test-2026-12-03-v6/act-two/9x16/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-two/9x16/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-two/9x16/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-two/9x16/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-two/9x16/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.07824,0.33587],[0.433796,0.33587],[0.433796,0.53587],[0.07824,0.53587]]}
     ]
    },
    "flashMarkers": [],
@@ -263,16 +263,16 @@
    },
    "liteLayers": {
     "16x9": [
-     "test-2026-12-03-v6/act-three/16x9/lite-room.png",
-     "test-2026-12-03-v6/act-three/16x9/lite-glass.png",
-     "test-2026-12-03-v6/act-three/16x9/lite-city.png",
-     "test-2026-12-03-v6/act-three/16x9/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-three/16x9/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-three/16x9/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-three/16x9/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-three/16x9/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.26276,0.208214],[0.46276,0.208214],[0.46276,0.563769],[0.26276,0.563769]]}
     ],
     "9x16": [
-     "test-2026-12-03-v6/act-three/9x16/lite-room.png",
-     "test-2026-12-03-v6/act-three/9x16/lite-glass.png",
-     "test-2026-12-03-v6/act-three/9x16/lite-city.png",
-     "test-2026-12-03-v6/act-three/9x16/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-three/9x16/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-three/9x16/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-three/9x16/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-three/9x16/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.07824,0.33587],[0.433796,0.33587],[0.433796,0.53587],[0.07824,0.53587]]}
     ]
    },
    "flashMarkers": [
@@ -356,16 +356,16 @@
    },
    "liteLayers": {
     "16x9": [
-     "test-2026-12-03-v6/act-four/16x9/lite-room.png",
-     "test-2026-12-03-v6/act-four/16x9/lite-glass.png",
-     "test-2026-12-03-v6/act-four/16x9/lite-city.png",
-     "test-2026-12-03-v6/act-four/16x9/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-four/16x9/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-four/16x9/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-four/16x9/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-four/16x9/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.26276,0.208214],[0.46276,0.208214],[0.46276,0.563769],[0.26276,0.563769]]}
     ],
     "9x16": [
-     "test-2026-12-03-v6/act-four/9x16/lite-room.png",
-     "test-2026-12-03-v6/act-four/9x16/lite-glass.png",
-     "test-2026-12-03-v6/act-four/9x16/lite-city.png",
-     "test-2026-12-03-v6/act-four/9x16/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-four/9x16/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-four/9x16/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-four/9x16/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-four/9x16/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.07824,0.33587],[0.433796,0.33587],[0.433796,0.53587],[0.07824,0.53587]]}
     ]
    },
    "flashMarkers": [],
@@ -446,16 +446,16 @@
    },
    "liteLayers": {
     "16x9": [
-     "test-2026-12-03-v6/act-five/16x9/lite-room.png",
-     "test-2026-12-03-v6/act-five/16x9/lite-glass.png",
-     "test-2026-12-03-v6/act-five/16x9/lite-city.png",
-     "test-2026-12-03-v6/act-five/16x9/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-five/16x9/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-five/16x9/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-five/16x9/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-five/16x9/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.26276,0.208214],[0.46276,0.208214],[0.46276,0.563769],[0.26276,0.563769]]}
     ],
     "9x16": [
-     "test-2026-12-03-v6/act-five/9x16/lite-room.png",
-     "test-2026-12-03-v6/act-five/9x16/lite-glass.png",
-     "test-2026-12-03-v6/act-five/9x16/lite-city.png",
-     "test-2026-12-03-v6/act-five/9x16/lite-sky.png"
+      {"url":"test-2026-12-03-v6/act-five/9x16/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/act-five/9x16/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/act-five/9x16/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/act-five/9x16/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.07824,0.33587],[0.433796,0.33587],[0.433796,0.53587],[0.07824,0.53587]]}
     ]
    },
    "flashMarkers": [],
@@ -536,16 +536,16 @@
    },
    "liteLayers": {
     "16x9": [
-     "test-2026-12-03-v6/offer/16x9/lite-room.png",
-     "test-2026-12-03-v6/offer/16x9/lite-glass.png",
-     "test-2026-12-03-v6/offer/16x9/lite-city.png",
-     "test-2026-12-03-v6/offer/16x9/lite-sky.png"
+      {"url":"test-2026-12-03-v6/offer/16x9/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/offer/16x9/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/offer/16x9/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/offer/16x9/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.26276,0.208214],[0.46276,0.208214],[0.46276,0.563769],[0.26276,0.563769]]}
     ],
     "9x16": [
-     "test-2026-12-03-v6/offer/9x16/lite-room.png",
-     "test-2026-12-03-v6/offer/9x16/lite-glass.png",
-     "test-2026-12-03-v6/offer/9x16/lite-city.png",
-     "test-2026-12-03-v6/offer/9x16/lite-sky.png"
+      {"url":"test-2026-12-03-v6/offer/9x16/lite-sky.png","depth":0.95,"factor":0.25},
+      {"url":"test-2026-12-03-v6/offer/9x16/lite-city.png","depth":0.72,"factor":0.6},
+      {"url":"test-2026-12-03-v6/offer/9x16/lite-room.png","depth":0.33,"factor":0.8},
+      {"url":"test-2026-12-03-v6/offer/9x16/lite-glass.png","depth":0.12,"factor":1,"monitor":[[0.07824,0.33587],[0.433796,0.33587],[0.433796,0.53587],[0.07824,0.53587]]}
     ]
    },
    "flashMarkers": [],

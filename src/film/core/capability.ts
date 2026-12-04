@@ -1,8 +1,8 @@
 import { isManifest, type MediaTier } from './manifest-types.ts';
-import { isMotion, type FilmStore, type Motion } from './store.ts';
+import { isMotion, type FilmStore, type Motion, type PresentationTier } from './store.ts';
 
 export interface Capability {
-  mode: 'cinematic';
+  mode: PresentationTier;
   tier: MediaTier;
   motion: Motion;
 }

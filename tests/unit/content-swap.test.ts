@@ -7,13 +7,21 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { astroBuild, repoRoot } from './helpers/astro-build.ts';
 import { parse, stringify } from 'yaml';
+import type { MediaShot } from '../../src/film/core/manifest-types.ts';
 
 function filmFixture(root: string) {
   const beats = ['I.1', 'II.1', 'III.1', 'IV.1', 'V.1', 'offer'].map((id, i) => ({
     id, scrollWeight: i + 1, shotIds: [`fixture-${i}`], holdReason: 'none', hubLighting: 'morning', cueIds: [],
   }));
   const manifest = JSON.parse(readFileSync(path.join(root, 'asset-manifest.json'), 'utf8'));
-  manifest.shots.forEach((shot: { id: string }, i: number) => { shot.id = beats[i]!.shotIds[0]!; });
+  manifest.shots.forEach((shot: MediaShot, i: number) => {
+    const id = beats[i]!.shotIds[0]!;
+    for (const aspect of ['16x9', '9x16'] as const) {
+      shot.plates[aspect] = shot.plates[aspect].replace(`/${shot.id}/`, `/${id}/`);
+      for (const layer of shot.liteLayers[aspect]) layer.url = layer.url.replace(`/${shot.id}/`, `/${id}/`);
+    }
+    shot.id = id;
+  });
   writeFileSync(path.join(root, 'beat-map/film.yaml'), stringify({ beats }));
   writeFileSync(path.join(root, 'asset-manifest.json'), JSON.stringify(manifest));
   return { beats, manifest };

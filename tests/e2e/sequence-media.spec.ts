@@ -1,10 +1,283 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { validateManifest } from '../../scripts/manifest/schema.ts';
+const fixtureManifest = JSON.parse(readFileSync('content/asset-manifest.json', 'utf8'));
+
+async function mountSourceFixture(page: Page, dev = false, fixedClock = false) {
+  await page.route('**/_astro/index.astro*js', route => route.fulfill({ contentType: 'text/javascript', body: `import { mountIsland } from '/__film/island.ts'; mountIsland(document);` }));
+  await page.route('**/__film/**/*.ts', async route => {
+    const relative = new URL(route.request().url()).pathname.slice('/__film/'.length);
+    let source = readFileSync(join('src/film', relative), 'utf8').replaceAll('import.meta.env.DEV', String(dev));
+    if (relative === 'island.ts') source = source.replace('const store = createFilmStore(timeline, capability);', 'const store = createFilmStore(timeline, capability); window.__filmTestStore = store;');
+    if (fixedClock && relative === 'island.ts') source = source.replace('createFilmClock(() => view.performance.now())', 'createFilmClock(() => 0)');
+    const body = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+    await route.fulfill({ contentType: 'text/javascript', body });
+  });
+  await page.route('**/content/caption-pages.ts', route => route.fulfill({ contentType: 'text/javascript', body:
+    ts.transpileModule(readFileSync('src/content/caption-pages.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText }));
+}
+
+const sizes = { '16x9': { width: 960, height: 540 }, '9x16': { width: 540, height: 960 } } as const;
+type FixtureAspect = keyof typeof sizes;
+const center = (page: Page) => page.locator('[data-film-stage] canvas').evaluate((canvas: HTMLCanvasElement) =>
+  Array.from(canvas.getContext('2d')!.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data));
+const sampleProgress = (page: Page, progress: number) => page.evaluate(p => (window as any).__filmTestStore.setProgress(p, 'scroll'), progress);
+
+async function litePngs(page: Page, aspect: FixtureAspect) {
+  const encoded = await page.evaluate(({ width, height }) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d')!;
+    const png = () => canvas.toDataURL('image/png').split(',')[1]!;
+    ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, width, height);
+    ctx.clearRect(width / 2, height / 2, 1, 1);
+    const sky = png();
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#0000ff'; ctx.fillRect(width / 3, height / 3, width / 3, height / 3);
+    const room = png();
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#00ff00'; ctx.fillRect(width / 3, height / 3, width / 3, height / 3);
+    if (width > height) {
+      ctx.fillStyle = '#ff00ff';
+      ctx.fillRect(width * 0.36276 - 3, height * 0.3859915 - 3, 6, 6);
+    }
+    const glass = png();
+    ctx.clearRect(0, 0, width, height);
+    return { sky, room, glass, city: png() };
+  }, sizes[aspect]);
+  return Object.fromEntries(Object.entries(encoded).map(([id, png]) => [id, Buffer.from(png, 'base64')]));
+}
+
+test('painted Lite roundtrip preserves the monitor and story through Offer', async ({ page }, info) => {
+  await page.setViewportSize({ width: 960, height: 650 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await mountSourceFixture(page, false, true);
+  const pngs = await litePngs(page, '16x9');
+  const dir = mkdtempSync(join(tmpdir(), 'film-tier-roundtrip-'));
+  const avifs = new Map<string, Buffer>();
+  try {
+    for (const color of ['yellow', 'blue']) {
+      const file = join(dir, `${color}.avif`);
+      const result = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=${color}:s=960x540`, '-frames:v', '1', '-c:v', 'libaom-av1', '-cpu-used', '8', '-threads', '1', '-still-picture', '1', file]);
+      if (result.status !== 0) throw new Error(String(result.stderr));
+      avifs.set(color, readFileSync(file));
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const sequence = avifs.get('yellow')!;
+  const still = avifs.get('blue')!;
+  const manifest = structuredClone(fixtureManifest);
+  for (const shot of manifest.shots) Object.assign(shot.aspects[0].tiers.find((tier: { tier: string }) => tier.tier === '540'), { chunkBytes: [sequence.length], totalBytes: sequence.length });
+  await page.route('**/id/', async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/data-manifest="[^"]*"/, `data-manifest="${JSON.stringify(manifest).replaceAll('"', '&quot;')}"`);
+    await route.fulfill({ response, body });
+  });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let fallbackRequests = 0;
+  await page.route('**/media/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const layer = /lite-(\w+)\.png$/.exec(path)?.[1];
+    if (layer) return route.fulfill({ body: pngs[layer], contentType: 'image/png' });
+    if (path.includes('/frames/')) {
+      const act = path.split('/').at(-1)!.split('.')[0];
+      return route.fulfill({ json: { schemaVersion: 1, mediaVersion: manifest.mediaVersion, act, aspect: '16x9',
+        shots: manifest.shots.filter((shot: any) => shot.act === act).map((shot: any) => ({ id: shot.id, frameCount: shot.frameCount,
+          frames: Array.from({ length: shot.frameCount }, (_, index) => ({ index, quad: shot.liteLayers['16x9'].at(-1).monitor,
+            slices: [{ tier: '540', chunk: 0, offset: 0, length: sequence.length }] })) })) } });
+    }
+    if (path.endsWith('/plate.avif')) {
+      if (path.includes('/act-three/')) fallbackRequests++;
+      return route.fulfill({ body: still, contentType: 'image/avif' });
+    }
+    await gate;
+    return route.fulfill({ body: sequence, contentType: 'application/octet-stream' });
+  });
+  try {
+    await page.goto('/id/');
+    const stage = page.locator('[data-film-stage]');
+    await stage.evaluate((el: HTMLElement) => { Object.assign(el.style, { width: '960px', height: '540px' }); });
+    const tier = page.locator('[data-chrome="tier"]');
+    await tier.evaluate((button: HTMLButtonElement) => button.click());
+    await page.locator('[data-entry-start]').click();
+    const monitor = stage.locator('.terminal-screen');
+    const anchorAndPixels = () => monitor.evaluate(el => {
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      const at = new DOMPoint(200, 112.5).matrixTransform(matrix);
+      const canvas = el.parentElement!.querySelector('canvas')!;
+      const ctx = canvas.getContext('2d')!;
+      const pixel = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
+      return { x: at.x / at.w, y: at.y / at.w, marker: pixel(at.x / at.w * canvas.width / 960, at.y / at.w * canvas.height / 540),
+        edges: [[0, 0], [canvas.width - 1, 0], [0, canvas.height - 1], [canvas.width - 1, canvas.height - 1]].map(([x, y]) => pixel(x!, y!)) };
+    });
+    await sampleProgress(page, 0.38);
+    await expect.poll(() => center(page)).toEqual([0, 255, 0, 255]);
+    await expect(monitor).toBeVisible();
+    await expect.poll(async () => (await anchorAndPixels()).marker).toEqual([255, 0, 255, 255]);
+    const forward = await anchorAndPixels();
+    expect(forward.edges).toEqual(Array(4).fill([255, 0, 0, 255]));
+    await sampleProgress(page, 0.6);
+    await expect.poll(async () => (await anchorAndPixels()).x).toBeGreaterThan(forward.x + 5);
+    expect((await anchorAndPixels()).marker).toEqual([255, 0, 255, 255]);
+    await sampleProgress(page, 0.38);
+    await expect.poll(anchorAndPixels).toEqual(forward);
+    await tier.click();
+    await expect.poll(async () => (await center(page))[2]).toBeGreaterThan(220);
+    await expect(stage).toHaveAttribute('data-film-progress', '0.38');
+    for (const p of [0.46, 0.52, 0.38]) await sampleProgress(page, p);
+    expect(fallbackRequests).toBe(1);
+    release();
+    const yellow = async () => (await center(page)).slice(0, 2).every(c => c > 220);
+    await expect.poll(yellow).toBe(true);
+    await expect(stage).toHaveAttribute('data-film-progress', '0.38');
+    await tier.click();
+    await expect.poll(() => center(page)).toEqual([0, 255, 0, 255]);
+    await expect(stage).toHaveAttribute('data-film-progress', '0.38');
+
+    const snapshot = () => page.evaluate(() => Array.from(document.querySelectorAll('.terminal-screen, .film-text, [data-act], [data-offer-presentation], #contact-form')).map(el => ({
+      text: el.textContent, active: el.hasAttribute('data-active'), visible: el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden',
+    })));
+    const beats = await stage.evaluate(el => JSON.parse((el as HTMLElement).dataset.beatMap!).beats as { id: string; start: number }[]);
+    for (const beat of beats) {
+      await sampleProgress(page, beat.start + 0.001);
+      await tier.click();
+      await expect.poll(yellow).toBe(true);
+      await expect(monitor).toBeVisible();
+      if (beat.id === 'offer') await expect(page.locator('[data-offer-presentation]')).toHaveAttribute('data-active', '');
+      const cinematic = await snapshot();
+      await tier.click();
+      await expect.poll(() => center(page)).toEqual([0, 255, 0, 255]);
+      await expect(monitor).toBeVisible();
+      expect(await snapshot()).toEqual(cinematic);
+      await info.attach(`${beat.id} painted tier parity`, { body: JSON.stringify(cinematic), contentType: 'application/json' });
+    }
+  } finally { release(); }
+});
+
+for (const aspect of ['16x9', '9x16'] as const) {
+  test(`Lite ${aspect} watch composites ordered plates within its request budget and reports scrub FPS`, async ({ page }, info) => {
+    await page.setViewportSize(aspect === '9x16' ? { width: 390, height: 844 } : { width: 900, height: 560 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await mountSourceFixture(page, true);
+    const pngs = await litePngs(page, aspect);
+    const requests: string[] = [];
+    await page.route('**/media/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      requests.push(path);
+      const id = /lite-(\w+)\.png$/.exec(path)?.[1];
+      return id && pngs[id] && path.includes(`/${aspect}/`)
+        ? route.fulfill({ body: pngs[id], contentType: 'image/png' }) : route.fulfill({ status: 404 });
+    });
+    await page.goto('/id/?hud=1');
+    // Script the first manual selection before media starts to measure a clean Lite-only watch.
+    await page.locator('[data-chrome="tier"]').evaluate((button: HTMLButtonElement) => button.click());
+    await page.locator('[data-entry-start]').click();
+    const stage = page.locator('[data-film-stage]');
+    const beats = await stage.evaluate(el => JSON.parse((el as HTMLElement).dataset.beatMap!).beats as { start: number; end: number; shotIds: string[] }[]);
+    const tint = stage.locator('[data-placeholder-overlay] span');
+    for (const [index, beat] of beats.entries()) {
+      await sampleProgress(page, beat.start);
+      await expect(tint).toHaveText(`${index + 1} / ${beats.length}`);
+      // Glass and room overlap at the center; green proves glass was drawn last.
+      await expect.poll(() => center(page)).toEqual([0, 255, 0, 255]);
+      await page.evaluate(async ({ start, end }) => {
+        for (let i = 1; i < 9; i++) {
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          (window as any).__filmTestStore.setProgress(start + (end - start) * i / 10, 'scroll');
+        }
+      }, beat);
+    }
+    const hud = page.locator('[data-media-hud]');
+    await expect(hud).toContainText(/Lite layered scrub telemetry: FPS median [1-9][0-9.]* \([1-9][0-9]* intervals\)/);
+    const { counts, errors } = validateManifest(fixtureManifest, beats.map((beat, i) => ({ ...beat, id: String(i) })));
+    expect(errors).toEqual([]);
+    expect(requests).toHaveLength(24);
+    expect(new Set(requests).size).toBe(requests.length);
+    expect(requests.length).toBeLessThanOrEqual(counts[`${aspect}/lite`]!);
+    const report = `${aspect}: ${requests.length}/${counts[`${aspect}/lite`]} requests; ${(await hud.textContent())!.split('\n')[1]}`;
+    await info.attach('Lite watch', { body: report, contentType: 'text/plain' });
+    console.log(report);
+  });
+}
+
+test('Lite retains pixels and anchors across loading, ignores obsolete stacks, and falls back to a still', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 560 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await mountSourceFixture(page);
+  const wide = await litePngs(page, '16x9');
+  const tall = await litePngs(page, '9x16');
+  // A valid, blue AVIF still for the portrait failure; no sequence payloads.
+  const dir = mkdtempSync(join(tmpdir(), 'film-lite-'));
+  let still: Buffer;
+  try {
+    const file = join(dir, 'plate.avif');
+    const result = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=blue:s=540x960', '-frames:v', '1', '-c:v', 'libaom-av1', '-cpu-used', '8', '-threads', '1', file]);
+    if (result.status !== 0) throw new Error(`ffmpeg fixture generation failed: ${result.stderr}`);
+    still = readFileSync(file);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const requests: string[] = [];
+  let releaseOld!: () => void, releaseNew!: () => void;
+  const old = new Promise<void>(resolve => { releaseOld = resolve; });
+  const incoming = new Promise<void>(resolve => { releaseNew = resolve; });
+  await page.route('**/media/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    requests.push(path);
+    const id = /lite-(\w+)\.png$/.exec(path)?.[1];
+    if (path.includes('/act-four/16x9/') && id === 'glass') await old;
+    if (path.includes('/act-five/9x16/') && id === 'glass') {
+      await incoming;
+      return route.fulfill({ status: 404 });
+    }
+    if (path.includes('/offer/9x16/')) return route.fulfill({ status: 404 });
+    if (id) return route.fulfill({ body: (path.includes('/9x16/') ? tall : wide)[id], contentType: 'image/png' });
+    if (path.endsWith('/plate.avif')) return route.fulfill({ body: still, contentType: 'image/avif' });
+    if (path.includes('/frames/')) return route.fulfill({ json: { schemaVersion: 1, mediaVersion: fixtureManifest.mediaVersion, aspect: '9x16', act: 'V', shots: ['act-five', 'offer'].map(id => ({ id, frameCount: 24, frames: [{ index: 0, quad: null }, ...Array(23).fill(null)] })) } });
+    return route.fulfill({ status: 404 });
+  });
+  try {
+    await page.goto('/id/');
+    await page.locator('[data-chrome="tier"]').evaluate((button: HTMLButtonElement) => button.click());
+    await page.locator('[data-entry-start]').click();
+    const stage = page.locator('[data-film-stage]');
+    const monitor = stage.locator('.terminal-screen');
+    await sampleProgress(page, 0.38);
+    await expect(monitor).toBeVisible();
+    const anchor = await monitor.evaluate(el => getComputedStyle(el).transform);
+    await sampleProgress(page, 0.5);
+    await expect.poll(() => monitor.evaluate(el => getComputedStyle(el).transform)).not.toBe(anchor);
+    await sampleProgress(page, 0.68);
+    await expect.poll(() => requests.some(path => path.endsWith('/act-four/16x9/lite-glass.png'))).toBe(true);
+    const outgoing = await monitor.evaluate(el => getComputedStyle(el).transform);
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Resize can resync scroll; wait for the settled aspect before selecting the new beat.
+    await expect.poll(() => page.evaluate(() => (window as any).__filmTestStore.getSnapshot().aspect)).toBe('9x16');
+    // Start fresh from the last painted portrait stack if resize resynced the scroll position.
+    await sampleProgress(page, 0.38);
+    await expect(monitor).toBeVisible();
+    await expect.poll(() => monitor.evaluate(el => getComputedStyle(el).transform)).not.toBe(outgoing);
+    await sampleProgress(page, 0.83);
+    await expect.poll(() => requests.some(path => path.endsWith('/act-five/9x16/lite-glass.png'))).toBe(true);
+    const retained = await monitor.evaluate(el => getComputedStyle(el).transform);
+    const obsolete = page.waitForResponse('**/act-four/16x9/lite-glass.png');
+    releaseOld();
+    await obsolete;
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await monitor.evaluate(el => getComputedStyle(el).transform)).toBe(retained);
+    expect(await center(page)).toEqual([0, 255, 0, 255]);
+    releaseNew();
+    await expect.poll(async () => (await center(page))[2]).toBeGreaterThan(220);
+    await expect(monitor).toBeHidden();
+    await expect(page.locator('html')).toHaveAttribute('data-tier', 'lite');
+    await sampleProgress(page, 0.95);
+    await expect(stage.locator('[data-placeholder-overlay] span')).toHaveText('6 / 6');
+    expect((await center(page))[2]).toBeLessThan(220);
+    expect(requests.some(path => path.endsWith('.bin'))).toBe(false);
+  } finally { releaseOld(); releaseNew(); }
+});
 
 for (const [aspect, mode, handoff] of [
   ['16x9', 'cinematic', false], ['16x9', 'lite', false], ['9x16', 'cinematic', false], ['9x16', 'lite', false],
@@ -44,17 +317,7 @@ for (const [aspect, mode, handoff] of [
       });
       await route.fulfill({ response, body });
     });
-    await page.route('**/_astro/index.astro*js', route => route.fulfill({ contentType: 'text/javascript', body: `import { mountIsland } from '/__film/island.ts'; mountIsland(document);` }));
-    await page.route('**/__film/**/*.ts', async route => {
-      const relative = new URL(route.request().url()).pathname.slice('/__film/'.length);
-      let source = readFileSync(join('src/film', relative), 'utf8').replaceAll('import.meta.env.DEV', 'false');
-      if (relative === 'island.ts') source = source.replace('const store = createFilmStore(timeline);', 'const store = createFilmStore(timeline); window.__filmTestStore = store;');
-      if (relative === 'core/capability.ts' && mode === 'lite') source = source.replace("mode: 'cinematic',", "mode: 'lite',");
-      const body = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-      await route.fulfill({ contentType: 'text/javascript', body });
-    });
-    await page.route('**/content/caption-pages.ts', route => route.fulfill({ contentType: 'text/javascript', body:
-      ts.transpileModule(readFileSync('src/content/caption-pages.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText }));
+    await mountSourceFixture(page);
     const requests: string[] = [];
     let releasePlate!: () => void, releaseMetadata!: () => void, releaseSequence!: () => void;
     const plateGate = new Promise<void>(resolve => { releasePlate = resolve; });
@@ -95,6 +358,7 @@ for (const [aspect, mode, handoff] of [
       if (handoff) { releaseSequence(); releaseMetadata(); }
       else await page.locator('[data-entry-motion]').click();
       await page.locator('[data-entry-start]').click();
+      if (mode === 'lite') await page.locator('[data-chrome="tier"]').click();
       const stage = page.locator('[data-film-stage]');
       const canvas = stage.locator('canvas');
       const monitor = stage.locator('.terminal-screen');

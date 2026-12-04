@@ -1,10 +1,58 @@
 import { expect, test, type Page } from '@playwright/test';
 import { useLegacyFilm } from './legacy-film-fixture.ts';
 
+test('keyboard tier choice keeps progress and resets on reload without resetting Motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/id/');
+  await page.locator('[data-entry-motion]').click();
+  await page.locator('[data-entry-start]').click();
+  await showFilmMenu(page);
+  const tier = page.locator('[data-chrome="tier"]');
+  const stage = page.locator('[data-film-stage]');
+  const before = await stage.getAttribute('data-film-progress');
+  await tier.press('Space');
+  await expect(tier).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-tier', 'lite');
+  await expect(stage).toHaveAttribute('data-film-progress', before!);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-tier', 'cinematic');
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+});
+
 async function showFilmMenu(page: Page) {
   const trigger = page.locator('[data-hold-trigger="menu"]');
   if (await trigger.isVisible() && !(await page.locator('[data-hold-panel="menu"]').isVisible())) await trigger.click();
 }
+
+test('every act keeps the same visible and hidden story DOM in both tiers', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 560 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route('**/media/**', route => route.fulfill({ status: 404 }));
+  await page.goto('/id/');
+  await page.locator('[data-entry-start]').click();
+  await page.locator('[data-chrome="cc"]').click();
+  const stage = page.locator('[data-film-stage]');
+  const tier = page.getByRole('button', { name: 'Cinematic / Lite' });
+  const snapshot = () => page.evaluate(() => Array.from(document.querySelectorAll(
+    '.film-text, [data-act], [data-offer-presentation], [data-hold-panel], [data-hold-trigger], #contact-form, [data-film-chapter]',
+  )).map(node => ({
+    text: node.textContent, hidden: node.getAttribute('hidden'), ariaHidden: node.getAttribute('aria-hidden'),
+    expanded: node.getAttribute('aria-expanded'), current: node.getAttribute('aria-current'),
+    active: node.hasAttribute('data-active'), cue: node.classList.contains('caption-active'),
+    visible: Boolean(node.getClientRects().length) && getComputedStyle(node).visibility !== 'hidden',
+  })));
+  for (const act of ['I', 'II', 'III', 'IV', 'V']) {
+    await page.locator(`[data-film-chapter="${act}"]`).click();
+    await expect(page.locator(`[data-film-chapter="${act}"]`)).toHaveAttribute('aria-current', 'true');
+    const progress = await stage.getAttribute('data-film-progress');
+    const cinematic = await snapshot();
+    await tier.click();
+    await expect(tier).toHaveAttribute('aria-pressed', 'true');
+    await expect(stage).toHaveAttribute('data-film-progress', progress!);
+    expect(await snapshot()).toEqual(cinematic);
+    await tier.click();
+  }
+});
 
 for (const lang of ['id', 'en'] as const) {
   test(`/${lang}/ full 4px focus halo is inside the expanded bar and scrollport`, async ({ page }) => {
@@ -171,7 +219,7 @@ for (const lang of ['id', 'en'] as const) {
     await showFilmMenu(page);
     const stage = page.locator('[data-film-stage]');
     const toolbar = page.locator('.film-scroll-controls');
-    for (const key of ['projects', 'awards', 'mute', 'fullscreen', 'tier']) {
+    for (const key of ['projects', 'awards', 'mute', 'fullscreen']) {
       const control = toolbar.locator(`[data-chrome="${key}"]`);
       await expect(control).toHaveAttribute('aria-disabled', 'true');
       const before = await stage.getAttribute('data-film-progress');

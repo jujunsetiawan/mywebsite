@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLiteStack } from '../../src/film/core/manifest-types.ts';
 
 export const URL_PATTERN = '<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin';
 const aspects = ['16x9', '9x16'] as const;
@@ -12,12 +13,14 @@ const positive = z.number().int().positive();
 const tier = z.strictObject({ tier: z.enum(['1080', '720', '540']), width: positive, height: positive, totalBytes: positive, chunkBytes: z.array(positive).min(1) });
 const variant = z.strictObject({ aspect: z.enum(aspects), frameCount: positive, tiers: z.array(tier) });
 const ambient = z.strictObject({ id, frameCount: positive, fps: z.number().positive(), breathAmplitude: z.number().min(0).max(1), breathFrequency: z.number().nonnegative(), flashCapable: z.boolean().optional() });
+const point = z.tuple([z.number(), z.number()]);
+const layer = z.strictObject({ url: z.string(), depth: z.number(), factor: z.number(), monitor: z.tuple([point, point, point, point]).optional() });
 const shot = z.strictObject({
   id, act: z.string().regex(/^[IVX]+$/), frameCount: positive, authoringFps: positive,
   chunkSize: z.literal(72), chunkCount: positive, urlPattern: z.literal(URL_PATTERN), aspects: z.array(variant),
   monitorFrames: z.string().regex(/^\/film-frames\/[a-z0-9-]+\.json$/).optional(), ambient: ambient.optional(),
   plates: z.object({ '16x9': z.string(), '9x16': z.string() }),
-  liteLayers: z.object({ '16x9': z.array(z.string()), '9x16': z.array(z.string()) }),
+  liteLayers: z.strictObject({ '16x9': z.array(layer), '9x16': z.array(layer) }),
   flashMarkers: z.array(z.number().int()),
   flashCues: z.array(z.enum(['lightning', 'alarm-pulse', 'intrusion-blink', 'beacons', 'phone-glow', 'crt-line'])).optional(),
 });
@@ -83,8 +86,10 @@ export function validateManifest(input: unknown, beats: readonly Beat[]) {
       if (v.frameCount !== s.frameCount) errors.push(`${s.id} ${aspect}: frameCount ${v.frameCount}, expected ${s.frameCount}`);
       const base = `${m.mediaVersion}/${s.id}/${aspect}`;
       if (s.plates[aspect] !== `${base}/plate.avif`) errors.push(`beat ${label} ${aspect}: missing or invalid plate, expected ${base}/plate.avif`);
-      const expectedLayers = ['room', 'glass', 'city', 'sky'].map(layer => `${base}/lite-${layer}.png`);
-      if (s.liteLayers[aspect].length !== 4 || new Set(s.liteLayers[aspect]).size !== 4 || expectedLayers.some(path => !s.liteLayers[aspect].includes(path))) errors.push(`beat ${label} ${aspect}: expected four Lite layers (room, glass, city, sky) under ${base}`);
+      const stack = s.liteLayers[aspect];
+      if (!isLiteStack(stack, base) || ['room', 'glass', 'city', 'sky'].some(id => !stack.some(layer => layer.url === `${base}/lite-${id}.png`)) ||
+          stack.some(layer => layer.monitor && layer.url !== `${base}/lite-glass.png`) ||
+          (s.monitorFrames && !stack.some(layer => layer.monitor))) errors.push(`beat ${label} ${aspect}: invalid ordered Lite layers or glass anchor under ${base}`);
       for (const t of v.tiers) {
         const expected = sizes[aspect]![t.tier];
         if (!expected) errors.push(`${s.id} ${aspect}: tier ${t.tier} not allowed`);
@@ -106,9 +111,21 @@ export function validateManifest(input: unknown, beats: readonly Beat[]) {
       if (s.monitorFrames) objects.add(s.monitorFrames);
       for (let i = 0; i < s.chunkCount; i++) objects.add(`${m.mediaVersion}/${s.id}/${aspect}/${t}/chunk-${String(i).padStart(4, '0')}.bin`);
       objects.add(s.plates[aspect]);
-      for (const layer of s.liteLayers[aspect]) objects.add(layer);
+      for (const layer of s.liteLayers[aspect]) objects.add(layer.url);
     }
     const key = `${aspect}/${t}`; counts[key] = objects.size;
+    if (objects.size > 150) errors.push(`${key}: ${objects.size} requests exceeds 150`);
+  }
+  for (const aspect of aspects) {
+    const objects = new Set<string>([`${m.mediaVersion}/asset-manifest.json`]);
+    // Stills and their anchor metadata cover failed stacks and reduced motion.
+    for (const shot of m.shots) {
+      objects.add(`${m.mediaVersion}/frames/${shot.act}.${aspect}.json`);
+      objects.add(shot.plates[aspect]);
+      for (const layer of shot.liteLayers[aspect]) objects.add(layer.url);
+    }
+    const key = `${aspect}/lite`;
+    counts[key] = objects.size;
     if (objects.size > 150) errors.push(`${key}: ${objects.size} requests exceeds 150`);
   }
   return { errors, counts };

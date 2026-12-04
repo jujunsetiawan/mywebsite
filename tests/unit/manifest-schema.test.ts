@@ -3,12 +3,39 @@ import { validateManifest } from '../../scripts/manifest/schema.ts';
 import committed from '../../content/asset-manifest.json';
 
 const variant = (aspect: string, tiers: string[]) => ({ aspect, frameCount: 24, tiers: tiers.map(tier => ({ tier, width: aspect === '16x9' ? ({ '1080': 1920, '720': 1280, '540': 960 } as Record<string, number>)[tier] : ({ '720': 720, '540': 540 } as Record<string, number>)[tier], height: aspect === '16x9' ? Number(tier) : ({ '720': 1280, '540': 960 } as Record<string, number>)[tier], totalBytes: 10, chunkBytes: [10] })) });
-const manifest = () => ({ schemaVersion: 1, mediaVersion: 'test-2026-12-02', assetTier: 'placeholder', shots: [{ id: 'act-one', act: 'I', frameCount: 24, authoringFps: 24, chunkSize: 72, chunkCount: 1, urlPattern: '<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin', aspects: [variant('16x9', ['1080', '720', '540']), variant('9x16', ['720', '540'])], plates: { '16x9': 'test-2026-12-02/act-one/16x9/plate.avif', '9x16': 'test-2026-12-02/act-one/9x16/plate.avif' }, liteLayers: { '16x9': ['room', 'glass', 'city', 'sky'].map(x => `test-2026-12-02/act-one/16x9/lite-${x}.png`), '9x16': ['room', 'glass', 'city', 'sky'].map(x => `test-2026-12-02/act-one/9x16/lite-${x}.png`) }, flashMarkers: [] }] });
+const layers = (aspect: string, shot = 'act-one') => ['sky', 'city', 'room', 'glass'].map((id, i) => ({
+  url: `test-2026-12-02/${shot}/${aspect}/lite-${id}.png`, depth: (4 - i) / 5, factor: 1,
+}));
+const manifest = () => ({ schemaVersion: 1, mediaVersion: 'test-2026-12-02', assetTier: 'placeholder', shots: [{ id: 'act-one', act: 'I', frameCount: 24, authoringFps: 24, chunkSize: 72, chunkCount: 1, urlPattern: '<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin', aspects: [variant('16x9', ['1080', '720', '540']), variant('9x16', ['720', '540'])], plates: { '16x9': 'test-2026-12-02/act-one/16x9/plate.avif', '9x16': 'test-2026-12-02/act-one/9x16/plate.avif' }, liteLayers: { '16x9': layers('16x9'), '9x16': layers('9x16') }, flashMarkers: [] }] });
 const bareManifest = manifest;
 const completeManifest = () => ({ ...bareManifest(), bench: { url: 'test-2026-12-02/bench/16x9/720/chunk-0000.bin', totalBytes: 2, slices: [{ offset: 0, length: 2 }] }, ambientClips: [{ act: 'I', id: 'ambient-i', fps: 8, url: 'test-2026-12-02/ambient-i/16x9/540/chunk-0000.bin', totalBytes: 2, slices: [{ offset: 0, length: 2 }] }] });
 const beats = [{ id: 'I.1', shotIds: ['act-one'] }];
 
 describe('manifest validation', () => {
+  it('rejects a monitor quad attached to a non-glass layer', () => {
+    const m = structuredClone(committed);
+    const stack = m.shots[0]!.liteLayers['16x9'];
+    const glass = stack.at(-1)!;
+    Object.assign(stack[0]!, { monitor: glass.monitor });
+    delete glass.monitor;
+    const { errors } = validateManifest(m, m.shots.map(shot => ({ id: shot.id, shotIds: [shot.id] })));
+    expect(errors).toContainEqual(expect.stringMatching(/act-one 16x9.*glass anchor/));
+  });
+  it('budgets a Lite watch independently for both aspects', () => {
+    const result = validateManifest(committed, committed.shots.map(shot => ({ id: shot.id, shotIds: [shot.id] })));
+    expect(result.errors).toEqual([]);
+    expect(result.counts['16x9/lite']).toBe(36);
+    expect(result.counts['9x16/lite']).toBe(36);
+  });
+  it('rejects a Lite-only budget over 150 even when the other aspect fits', () => {
+    const m = completeManifest();
+    m.shots[0]!.liteLayers['9x16'].unshift(...Array.from({ length: 145 }, (_, i) => ({
+      url: `test-2026-12-02/act-one/9x16/lite-city-${i}.png`, depth: 1 - i / 800, factor: 0.4,
+    })));
+    const { errors, counts } = validateManifest(m, beats);
+    expect(errors).toContain('9x16/lite: 152 requests exceeds 150');
+    expect(counts['16x9/lite']).toBe(7);
+  });
   it('rejects auxiliary aliases to shot assets and mismatched beat acts', () => {
     const m = completeManifest();
     m.bench.url = 'test-2026-12-02/act-one/16x9/720/chunk-0000.bin';
@@ -42,7 +69,7 @@ describe('manifest validation', () => {
   it('counts all fixed objects and deduplicates frame data for a shared act', () => {
     const m = completeManifest();
     const first = m.shots[0]!;
-    m.shots.push({ ...structuredClone(first), id: 'second', plates: { '16x9': first.plates['16x9'].replace('/act-one/', '/second/'), '9x16': first.plates['9x16'].replace('/act-one/', '/second/') }, liteLayers: { '16x9': first.liteLayers['16x9'].map(p => p.replace('/act-one/', '/second/')), '9x16': first.liteLayers['9x16'].map(p => p.replace('/act-one/', '/second/')) } });
+    m.shots.push({ ...structuredClone(first), id: 'second', plates: { '16x9': first.plates['16x9'].replace('/act-one/', '/second/'), '9x16': first.plates['9x16'].replace('/act-one/', '/second/') }, liteLayers: { '16x9': layers('16x9', 'second'), '9x16': layers('9x16', 'second') } });
     const result = validateManifest(m, [{ id: 'I.1', shotIds: ['act-one', 'second'] }]);
     expect(result.errors).toEqual([]);
     expect(result.counts['16x9/720']).toBe(16);
@@ -82,7 +109,7 @@ describe('manifest validation', () => {
       expect(validateManifest(m, beats).errors.join(' ')).toMatch(/I\.1.*16x9.*plate/);
     }
     for (const path of ['test-2026-12-02/other/9x16/lite-room.png', 'test-2026-12-02/act-one/16x9/lite-room.png', 'test-2026-12-02/act-one/9x16/lite-unknown.png']) {
-      const m = completeManifest(); m.shots[0]!.liteLayers['9x16'][0] = path;
+      const m = completeManifest(); m.shots[0]!.liteLayers['9x16'][0]!.url = path;
       expect(validateManifest(m, beats).errors.join(' ')).toMatch(/I\.1.*9x16.*Lite/);
     }
   });

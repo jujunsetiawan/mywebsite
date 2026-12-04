@@ -32,6 +32,17 @@ test('collapsed menu opens with focus and closes without moving the film', async
   await expect(sheet).toBeVisible();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(sheet.locator('[data-chrome="credit"]')).toBeFocused();
+  const tier = sheet.getByRole('button', { name: 'Cinematic / Lite' });
+  await tier.press('Enter');
+  await expect(tier).toBeFocused();
+  await expect(tier).toHaveAttribute('aria-pressed', 'true');
+  await expect(tier.locator('[data-tier-option="lite"]')).toHaveCSS('text-decoration-line', 'underline');
+  await expect(sheet).toBeVisible();
+  await expect(stage).toHaveAttribute('data-film-progress', progress!);
+  await tier.evaluate(button => button.scrollIntoView({ block: 'center' }));
+  await tier.click();
+  await expect(tier).toHaveAttribute('aria-pressed', 'false');
+  await expect(tier.locator('[data-tier-option="cinematic"]')).toHaveCSS('text-decoration-line', 'underline');
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');

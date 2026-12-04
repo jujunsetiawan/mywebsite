@@ -4,6 +4,19 @@ import type { ScrollAdapter } from './scroll.ts';
 
 export function mountChrome(document: Document, timeline: Timeline, store: FilmStore, scroll: ScrollAdapter) {
   const chapters = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-film-chapter]'));
+  const tierControls = document.querySelectorAll<HTMLButtonElement>('[data-chrome="tier"]');
+  let currentTier: string | undefined;
+  const renderTier = ({ tier }: ReturnType<FilmStore['getSnapshot']>) => {
+    if (tier === currentTier) return;
+    currentTier = tier;
+    document.documentElement.dataset.tier = tier;
+    tierControls.forEach(button => button.setAttribute('aria-pressed', String(tier === 'lite')));
+  };
+  tierControls.forEach(button => button.addEventListener('click', () => {
+    store.setTier(store.getSnapshot().tier === 'lite' ? 'cinematic' : 'lite');
+  }));
+  store.subscribe(renderTier);
+  renderTier(store.getSnapshot());
   for (const toolbar of document.querySelectorAll<HTMLElement>('.film-scroll-controls')) toolbar.addEventListener('focusin', event => {
     const target = event.target as HTMLElement;
     const box = target.getBoundingClientRect();

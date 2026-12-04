@@ -120,6 +120,9 @@ test('preserves all simultaneous mid-film state and element identities across a 
   const cc = menu.locator('[data-chrome="cc"]');
   await cc.click();
   await expect(cc).toHaveAttribute('aria-pressed', 'true');
+  const tier = menu.getByRole('button', { name: 'Cinematic / Lite' });
+  await tier.press('Enter');
+  await expect(tier).toHaveAttribute('aria-pressed', 'true');
   const activeCue = page.locator('.film-text.caption-active');
   await expect(activeCue).toHaveAttribute('data-beat', 'III.1');
   await expect(activeCue.locator('[data-revealed]')).not.toHaveCount(0);
@@ -141,6 +144,8 @@ test('preserves all simultaneous mid-film state and element identities across a 
   await expect(menu).toBeVisible();
   await expect(page.locator('[data-hold-trigger="menu"]')).toHaveAttribute('aria-expanded', 'true');
   await expect(cc).toHaveAttribute('aria-pressed', 'true');
+  await expect(tier).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-tier', 'lite');
   await expect(stage).toHaveAttribute('data-film-progress', before.progress!);
   await expect(page.locator('#contact-name')).toHaveValue('Matrix visitor');
   await expect(page.locator('#contact-contact')).toHaveValue('matrix@example.com');

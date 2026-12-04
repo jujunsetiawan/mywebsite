@@ -2,7 +2,7 @@ import type { PlaceholderDraw } from '../systems/sequence.ts';
 import type { ViewportTransform } from '../core/viewport.ts';
 
 type BitmapLayer = ViewportTransform & { bitmap: ImageBitmap };
-export type BitmapDraw = BitmapLayer & { dpr: number; ambient?: PlaceholderDraw['ambient']; blend?: BitmapLayer & { weight: number } };
+export type BitmapDraw = BitmapLayer & { dpr: number; ambient?: PlaceholderDraw['ambient']; blend?: BitmapLayer & { weight: number }; layers?: readonly BitmapLayer[] };
 type CanvasDraw = PlaceholderDraw | BitmapDraw;
 
 /** Owns local canvas sizing and coalesces all painting to one frame. */
@@ -35,14 +35,19 @@ export function mountCanvas(stage: HTMLElement) {
       commit?.();
       return;
     }
-    canvas.width = draw.drawableWidth;
-    canvas.height = draw.drawableHeight;
+    if ('bitmap' in draw && draw.layers && canvas.width === Math.floor(draw.drawableWidth) && canvas.height === Math.floor(draw.drawableHeight)) {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+    } else {
+      canvas.width = draw.drawableWidth;
+      canvas.height = draw.drawableHeight;
+    }
     canvas.style.width = `${'bitmap' in draw ? draw.drawableWidth / draw.dpr : stage.clientWidth}px`;
     canvas.style.height = `${'bitmap' in draw ? draw.drawableHeight / draw.dpr : stage.clientHeight}px`;
     canvas.style.transform = `scale(${1 + (draw.ambient?.breath ?? 0)})`;
     if ('bitmap' in draw) {
       const image = (layer: BitmapLayer) => context.drawImage(layer.bitmap, layer.x * draw.dpr, layer.y * draw.dpr, layer.width * draw.dpr, layer.height * draw.dpr);
-      image(draw);
+      if (draw.layers) draw.layers.forEach(image);
+      else image(draw);
       if (draw.blend) {
         context.globalAlpha = draw.blend.weight;
         image(draw.blend);

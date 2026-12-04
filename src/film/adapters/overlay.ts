@@ -27,16 +27,15 @@ export function mountOverlay(stage: HTMLElement) {
     overlay.dataset.tint = description.tint;
     overlay.dataset.opacity = String(opacity);
   }, renderMonitor(quad: Quad | null, geometry: ViewportTransform | number) {
-    monitor.hidden = true;
-    if (!quad || !monitor.textContent) return;
+    if (!quad || !monitor.textContent) { monitor.hidden = true; return; }
     try {
       const viewport = typeof geometry === 'number'
         ? resolveViewport({ frameWidth: 16, frameHeight: 9, stageWidth: stage.clientWidth, stageHeight: stage.clientHeight, dpr: geometry, fit: 'letterbox' })
         : geometry;
       const matrix = monitorMatrix(quad, viewport, 400, 225);
-      if (!matrix) return;
+      if (!matrix) { monitor.hidden = true; return; }
       monitor.style.transform = `matrix3d(${matrix.join(',')})`;
       monitor.hidden = false;
-    } catch { /* A hidden monitor leaves the film usable. */ }
+    } catch { monitor.hidden = true; }
   } };
 }

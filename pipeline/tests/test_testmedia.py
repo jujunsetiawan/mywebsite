@@ -118,7 +118,10 @@ class GenerateIntegrationTests(unittest.TestCase):
                             payload = chunk[slot['offset']:slot['offset'] + slot['length']]
                             expected = f"{entry['id']}/{aspect}/{index}{entry['id']}-{aspect}-{level}-{index}".encode()
                             self.assertEqual(payload[16:], expected)
-                    for path in [entry['plates'][aspect], *entry['liteLayers'][aspect]]:
+                    stack = entry['liteLayers'][aspect]
+                    self.assertEqual([layer['depth'] for layer in stack], [0.95, 0.72, 0.33, 0.12])
+                    self.assertEqual(stack[-1]['monitor'], frames[0]['quad'])
+                    for path in [entry['plates'][aspect], *(layer['url'] for layer in stack)]:
                         self.assertTrue((root / 'out' / path).is_file(), path)
             self.assertEqual(len(manifest['ambientClips']), 5)
             for item in [manifest['bench'], *manifest['ambientClips']]:
@@ -144,6 +147,22 @@ class GenerateIntegrationTests(unittest.TestCase):
 
 
 class TestMediaPlanningTests(unittest.TestCase):
+    def test_verifier_rejects_wrong_lite_png_dimensions_or_alpha(self):
+        import struct
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'lite-glass.png'
+            for width, height, color in [(961, 540, 6), (960, 540, 2)]:
+                path.write_bytes(b'\x89PNG\r\n\x1a\n' + struct.pack('>I4sIIBBBBBI', 13, b'IHDR', width, height, 8, color, 0, 0, 0, 0))
+                self.assertIsNotNone(verify_testmedia.lite_png_error(path, '16x9'))
+
+    def test_verifier_requires_exact_glass_ownership_when_frame_zero_has_a_quad(self):
+        glass = {'url': 'lite-glass.png'}
+        room = {'url': 'lite-room.png'}
+        quad = testmedia.QUAD
+        self.assertIsNone(verify_testmedia.lite_anchor_error([glass, room], None))
+        self.assertIsNone(verify_testmedia.lite_anchor_error([{**glass, 'monitor': quad}, room], quad))
+        for stack in ([glass, room], [{**glass, 'monitor': quad[::-1]}, room], [glass, {**room, 'monitor': quad}], [{**glass, 'monitor': quad}, {**room, 'monitor': quad}]):
+            self.assertIsNotNone(verify_testmedia.lite_anchor_error(stack, quad))
     def test_lite_render_resolution_matches_lowest_cinematic_tier(self):
         self.assertEqual(testmedia.lite_size('16x9'), (960, 540))
         self.assertEqual(testmedia.lite_size('9x16'), (540, 960))
@@ -151,7 +170,7 @@ class TestMediaPlanningTests(unittest.TestCase):
     def test_still_verifier_reports_missing_manifest_references(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            manifest = {'mediaVersion': 'v1', 'shots': [{'id': 's', 'plates': {'16x9': 'v1/s/plate.avif'}, 'liteLayers': {'16x9': ['v1/s/lite.png']}}]}
+            manifest = {'mediaVersion': 'v1', 'shots': [{'id': 's', 'plates': {'16x9': 'v1/s/plate.avif'}, 'liteLayers': {'16x9': [{'url': 'v1/s/lite.png'}]}}]}
             paths, errors = verify_testmedia.manifest_stills(root, manifest)
             self.assertEqual(len(paths), 0)
             self.assertEqual(len(errors), 2)
@@ -179,7 +198,7 @@ class TestMediaPlanningTests(unittest.TestCase):
         mathutils.Vector = MagicMock()
         with patch.dict(sys.modules, {'bpy': bpy, 'bpy_extras': extras, 'bpy_extras.object_utils': object_utils, 'mathutils': mathutils}), \
              patch.object(testmedia, 'source_indices', return_value=[]):
-            with self.assertRaisesRegex(RuntimeError, 'act-one 16x9.*lite-room.*render failed'):
+            with self.assertRaisesRegex(RuntimeError, 'act-one 16x9.*lite-sky.*render failed'):
                 testmedia.render_sources(Path('unused'))
 
     def test_validator_checks_auxiliary_slices_and_missing_files(self):
@@ -202,14 +221,14 @@ class TestMediaPlanningTests(unittest.TestCase):
 
     def test_baked_flash_has_a_marker_in_the_generated_shot(self):
         sizes = {'16x9': {'1080': [1], '720': [1], '540': [1]}, '9x16': {'720': [1], '540': [1]}}
-        entry = testmedia.manifest_shot('act-three', 'III', 'test-2026-12-03', sizes)
+        entry = testmedia.manifest_shot('act-three', 'III', 'test-2026-12-03', sizes, {('act-three', a): [testmedia.QUAD] for a in sizes})
         self.assertTrue(entry['flashMarkers'])
         self.assertEqual(entry['flashMarkers'], [12])
 
     def test_builds_schema_compatible_shot_from_actual_chunk_sizes(self):
         sizes = {'16x9': {'1080': [12], '720': [9], '540': [8]},
                  '9x16': {'720': [7], '540': [6]}}
-        entry = testmedia.manifest_shot('act-three', 'III', 'test-2026-12-03', sizes)
+        entry = testmedia.manifest_shot('act-three', 'III', 'test-2026-12-03', sizes, {('act-three', a): [testmedia.QUAD] for a in sizes})
         self.assertEqual(entry['chunkSize'], 72)
         self.assertEqual(entry['frameCount'], 24)
         self.assertEqual(entry['aspects'][0]['tiers'][0]['totalBytes'], 12)
@@ -243,8 +262,8 @@ class TestMediaPlanningTests(unittest.TestCase):
 
     def test_lite_paths_are_distinct_transparent_images(self):
         sizes = {'16x9': {'1080': [1], '720': [1], '540': [1]}, '9x16': {'720': [1], '540': [1]}}
-        entry = testmedia.manifest_shot('act-one', 'I', 'test-2026-12-03', sizes)
-        layers = entry['liteLayers']['16x9']
+        entry = testmedia.manifest_shot('act-one', 'I', 'test-2026-12-03', sizes, {('act-one', a): [testmedia.QUAD] for a in sizes})
+        layers = [layer['url'] for layer in entry['liteLayers']['16x9']]
         self.assertEqual(len(set(layers)), 4)
         self.assertTrue(all(path.endswith('.png') for path in layers))
 

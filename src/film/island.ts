@@ -28,6 +28,7 @@ import { planPreload } from './systems/preload.ts';
 import { describeOverlayFrame, selectMonitorQuad } from './systems/overlays.ts';
 import { describeTransitions } from './systems/crossings.ts';
 import { breatheQuad, describeAmbient } from './systems/ambient.ts';
+import { translateLayer } from './systems/parallax.ts';
 
 export function mountIsland(root: Document) {
   let copy: FilmCopy | undefined;
@@ -62,9 +63,8 @@ export function mountIsland(root: Document) {
   if (!capability) return null;
   const timeline = buildTimeline(map, assets);
   if (timeline && view) {
-    const store = createFilmStore(timeline);
+    const store = createFilmStore(timeline, capability);
     const stopMotion = connectMotion(store, source, savedMotion, motion => storage?.write('motion', motion));
-    root.documentElement.dataset.tier = capability.mode;
     root.documentElement.dataset.motion = store.getSnapshot().motion;
     store.subscribeProgress(({ from, to, cause }) => {
       publishTransitions(host, describeTransitions(timeline, from, to, cause));
@@ -87,23 +87,25 @@ export function mountIsland(root: Document) {
     let requestEpoch = 0;
     let requested = '';
     let requestFailed = false;
+    let litePlaceholder = false;
     let disposed = false;
-    let hud: { destroy(): void } | null = null;
+    let hud: { destroy(): void; scrubPaint(progress: number, now: number): void; pauseScrub(): void } | null = null;
     const mediaEnabled = assets.mediaVersion !== 'placeholder-v1';
-    const assetFor = (state: ReturnType<typeof store.getSnapshot>) => selectAsset({
-      mode: capability.mode, motion: state.motion, aspect: state.aspect, requestedTier: state.tier,
-    });
+    let lastTier = store.getSnapshot().tier;
+    const assetFor = (state: ReturnType<typeof store.getSnapshot>, beat?: string, beatShot?: MediaShot) => selectAsset({
+      mode: state.tier, motion: state.motion, aspect: state.aspect, requestedTier: state.assetTier, beatShot,
+    }, beat && state.beatAssetOverride === beat ? 'plate' : undefined);
     const startMedia = () => {
       if (!mediaEnabled || player) return;
       const mediaStartedAt = view.performance.now();
       decoder = createDecoder(() => new Worker(new URL('./adapters/media-decode.worker.ts', import.meta.url), { type: 'module' }),
-        bytes => createImageBitmap(new Blob([bytes], { type: 'image/avif' })));
+        (bytes, type) => createImageBitmap(new Blob([bytes], { type })));
       const configuredCapacity = Number(host.dataset.decodedByteCapacity);
       const capacity = Number.isSafeInteger(configuredCapacity) && configuredCapacity > 0 ? configuredCapacity : 64 * 1024 * 1024;
       const state = store.getSnapshot();
       const asset = assetFor(state);
-      player = createMediaPlayer({ version: assets.mediaVersion, aspect: asset.aspect, tier: asset.kind === 'sequence' ? asset.tier : state.tier, capacity,
-        shotOrder: timeline.beats.flatMap(beat => beat.shots), fetcher: url => view.fetch(url), decode: bytes => decoder!.decode(bytes),
+      player = createMediaPlayer({ version: assets.mediaVersion, aspect: asset.aspect, tier: asset.kind === 'sequence' ? asset.tier : state.assetTier, capacity,
+        shotOrder: timeline.beats.flatMap(beat => beat.shots), fetcher: url => view.fetch(url), decode: (bytes, type) => decoder!.decode(bytes, type),
         onReleaseCommitted: picture => {
           if (ready === picture || (!ready && committed === picture && lastMotion === 'full' && !motionHandoff)) canvas?.discardPending();
           if (committed === picture) committed = null;
@@ -120,6 +122,8 @@ export function mountIsland(root: Document) {
     view.addEventListener('pagehide', event => {
       if (event.persisted) return;
       disposed = true;
+      if (animation) view.cancelAnimationFrame(animation);
+      lifecycle.destroy();
       stopMotion();
       hud?.destroy();
       scroll.destroy();
@@ -137,22 +141,78 @@ export function mountIsland(root: Document) {
       const frame = timeline.resolve(state.progress);
       if (mediaEnabled) {
         if (!canvas || !player) return;
-        const asset = assetFor(state);
-        const tier = asset.kind === 'sequence' ? asset.tier : state.tier;
+        const beatShot = state.tier === 'lite' && state.motion === 'full'
+          ? timeline.beats.find(beat => beat.id === frame.beat)?.shots[0] as MediaShot | undefined : undefined;
+        const asset = assetFor(state, frame.beat, beatShot);
+        const tier = asset.kind === 'sequence' ? asset.tier : state.assetTier;
         const variantChanged = player.setVariant(asset.aspect, tier);
-        if (variantChanged) handoff = true;
+        if (variantChanged || lastTier !== state.tier) handoff = true;
+        lastTier = state.tier;
         if (variantChanged || state.motion !== lastMotion) {
           motionHandoff = state.motion !== lastMotion || motionHandoff;
           lastMotion = state.motion;
-          if (committed?.aspect !== asset.aspect) overlay?.renderMonitor(null, context.geometry.dpr);
+          if (asset.kind !== 'layers' && !committed?.layers && committed?.aspect !== asset.aspect) overlay?.renderMonitor(null, context.geometry.dpr);
         }
         const project = (picture: DisplayFrame) => resolveViewport({ frameWidth: picture.bitmap.width, frameHeight: picture.bitmap.height,
           ...context.geometry, fit: 'cover' });
+        if (asset.kind === 'layers' && beatShot) {
+          const stack = asset.stack!;
+          const key = `lite/${tier}/${stack.map(layer => layer.url).join('|')}`;
+          if (requested !== key) {
+            requested = key;
+            const epoch = ++requestEpoch;
+            requestFailed = false;
+            litePlaceholder = false;
+            ready = null;
+            canvas.discardPending();
+            player.cancel();
+            const current = () => epoch === requestEpoch && active && !disposed;
+            void player.requestLayers(beatShot, stack).then(async picture => {
+              if (!current()) return;
+              if (!picture) {
+                picture = await player?.requestPlate({ shot: beatShot, frame: 0, waitForSpace: true }, {
+                  onUpdate: plate => { if (current() && ready === plate) render(); },
+                }) ?? null;
+              }
+              if (current()) {
+                ready = picture;
+                litePlaceholder = !picture;
+                render();
+                schedule();
+              }
+            });
+          }
+          if (ready) {
+            const picture = ready;
+            try {
+              const geometry = project(picture);
+              const layers = picture.layers?.map((layer, i) => ({ ...translateLayer(geometry, layer, frame.localT, context.time, i === 0), bitmap: layer.bitmap }));
+              const anchor = picture.layers?.findIndex(layer => layer.monitor) ?? -1;
+              canvas.render({ ...geometry, dpr: context.geometry.dpr, bitmap: picture.bitmap, layers }, () => {
+                committed = picture;
+                motionHandoff = false;
+                player?.commit(picture);
+                overlay?.render(describeOverlayFrame(context), true);
+                overlay?.renderMonitor(picture.layers?.[anchor]?.monitor ?? picture.quad, layers?.[anchor] ?? geometry);
+                if (layers && state.cause === 'scroll') hud?.scrubPaint(state.progress, view.performance.now());
+                else hud?.pauseScrub();
+              });
+            } catch { /* Stage geometry can be unavailable while hidden. */ }
+          } else if (litePlaceholder) {
+            canvas.render(describeSequenceFrame(context), () => {
+              committed = null;
+              overlay?.render(describeOverlayFrame(context));
+              overlay?.renderMonitor(null, context.geometry.dpr);
+              hud?.pauseScrub();
+            });
+          }
+          return;
+        }
         if (asset.kind === 'plate') {
           const stills = describeStills(timeline.beats, state.progress, map.defaults?.stillCrossfade ?? 0.04);
           const preferred = stills.dominant as MediaShot;
           const alternate = stills.plates.find(plate => plate.shot.id !== preferred.id)?.shot as MediaShot | undefined;
-          const key = `plate/${asset.aspect}/${tier}/${stills.index}/${preferred.id}/${alternate?.id ?? ''}`;
+          const key = `plate/${state.tier}/${asset.aspect}/${tier}/${stills.index}/${preferred.id}/${alternate?.id ?? ''}`;
           if (requested !== key) {
             requested = key;
             const epoch = ++requestEpoch;
@@ -208,30 +268,28 @@ export function mountIsland(root: Document) {
           const switching = handoff || motionHandoff || !temporary;
           const target = { shot: frame.shot as MediaShot, frame: frame.frame, position: frame.position, waitForSpace: switching };
           const current = () => epoch === requestEpoch && active && !disposed;
-          let retried = false;
-          const retry = (load: () => void) => {
-            if (switching && !retried && (handoff || motionHandoff || !temporary)) { retried = true; load(); }
-          };
+          let frameRetried = false, plateRetried = false;
           const loadFrame = () => void player?.request(target).then(result => {
             if (!current()) return;
             if (result) { ready = result; handoff = false; render(); }
-            else if (switching) retry(loadFrame);
-            else requestFailed = true;
+            else if (switching && handoff && !frameRetried) { frameRetried = true; loadFrame(); }
+            else if (!switching) requestFailed = true;
           });
           const loadPlate = () => void player?.requestPlate(target, { temporary, onUpdate: picture => {
             if (current() && (ready ?? committed) === picture) render();
           } }).then(result => {
             if (!current() || (temporary && !handoff)) return;
             if (result) { ready = result; render(); }
-            else retry(loadPlate);
+            else if (!plateRetried) { plateRetried = true; loadPlate(); }
           });
           if (asset.kind === 'sequence') {
             void player.preload(planPreload(timeline, state.progress, asset.aspect), assets.shots);
             loadFrame();
           }
-          if (switching && (!motionHandoff || !temporary)) loadPlate();
+          const matchingPlate = committed?.plate && committed.shot === target.shot.id && committed.aspect === asset.aspect && committed.tier === tier;
+          if (switching && (!motionHandoff || !temporary) && !matchingPlate) loadPlate();
         }
-        const picture = ready ?? (motionHandoff ? null : committed);
+        const picture = ready ?? (motionHandoff || committed?.layers ? null : committed);
         if (picture) {
           try {
             const displayedShot = assets.shots.find(shot => shot.id === picture.shot);
@@ -276,16 +334,17 @@ export function mountIsland(root: Document) {
     };
     const schedule = () => {
       const state = store.getSnapshot();
-      if (active && canvas && state.motion === 'full' && timeline.resolve(state.progress).shot.ambient && !animation) {
+      const needsClock = mediaEnabled && state.tier === 'lite' ? ready?.layers : timeline.resolve(state.progress).shot.ambient;
+      if (active && canvas && state.motion === 'full' && needsClock && !animation) {
         animation = view.requestAnimationFrame(tick);
       }
     };
-    mountFilmLifecycle(root, host, allowed => {
+    const lifecycle = mountFilmLifecycle(root, host, allowed => {
       if (active === allowed) return;
       active = allowed;
       clock.setPaused('visibility', !allowed);
       canvas?.setPaused(!allowed);
-      if (!allowed) { player?.cancel(); requested = ''; requestEpoch++; }
+      if (!allowed) { canvas?.discardPending(); player?.cancel(); requested = ''; requestEpoch++; hud?.pauseScrub(); }
       if (!allowed && animation) { view.cancelAnimationFrame(animation); animation = 0; }
       if (allowed) { render(); schedule(); }
     });
@@ -295,6 +354,7 @@ export function mountIsland(root: Document) {
       if (root.documentElement.dataset.motion !== state.motion) root.documentElement.dataset.motion = state.motion;
       if (state.motion !== lastMotion) canvas?.resetTransform();
       if (state.motion === 'reduced' && animation) { view.cancelAnimationFrame(animation); animation = 0; }
+      if (state.motion !== 'full' || state.tier !== 'lite') hud?.pauseScrub();
       offerPresentation?.toggleAttribute('data-active', host.hasAttribute('data-activated') && timeline.resolve(state.progress).beat === 'offer');
       if (requestFailed && state.cause !== 'resume') requested = '';
       render(state);
@@ -377,7 +437,6 @@ export function mountIsland(root: Document) {
     else view.addEventListener('resize', reflow);
     reflow();
     mountKeyboard(root, host, destination => { chrome[destination](); }, () => store.getHolds().length > 0);
-    store.setTier(capability.tier);
     host.addEventListener('filmseek', (event) => {
       const beatId = (event as CustomEvent<string>).detail;
       if (store.seek(beatId)) scroll.scrollToProgress(store.getSnapshot().progress);

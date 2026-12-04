@@ -1,12 +1,12 @@
-import type { Aspect, ManifestShot, MediaShot, MediaTier, Quad } from '../core/manifest-types.ts';
+import type { Aspect, LiteLayer, ManifestShot, MediaShot, MediaTier, Quad } from '../core/manifest-types.ts';
 import type { PreloadPlan } from '../systems/preload.ts';
 
-export interface DisplayFrame { bitmap: ImageBitmap; quad: Quad | null; shot: string; frame: number; aspect: Aspect; tier: MediaTier; plate: boolean }
+export interface DisplayFrame { bitmap: ImageBitmap; quad: Quad | null; shot: string; frame: number; aspect: Aspect; tier: MediaTier; plate: boolean; layers?: (LiteLayer & { bitmap: ImageBitmap })[] }
 interface Target { shot: MediaShot; frame: number; position?: number; waitForSpace?: boolean }
 interface Options {
   version: string; aspect: Aspect; tier: MediaTier; capacity: number;
   fetcher: (url: string) => Promise<Response>;
-  decode: (bytes: ArrayBuffer) => Promise<ImageBitmap>;
+  decode: (bytes: ArrayBuffer, type?: 'image/avif' | 'image/png') => Promise<ImageBitmap>;
   shotOrder?: readonly { id: string; frameCount: number }[];
   onReleaseCommitted?: (frame: DisplayFrame) => void;
   onStats?: (stats: { decodedBytes: number; requests: number; responseBytes: number }) => void;
@@ -16,6 +16,13 @@ type FrameData = { index: number; quad: Quad | null; slices: Slice[] };
 
 const integer = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 const record = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null;
+const matchesPngSize = (bytes: ArrayBuffer, width: number, height: number) => {
+  if (bytes.byteLength < 33) return false;
+  const header = new DataView(bytes);
+  return header.getUint32(0) === 0x89504e47 && header.getUint32(4) === 0x0d0a1a0a &&
+    header.getUint32(8) === 13 && header.getUint32(12) === 0x49484452 &&
+    header.getUint32(16) === width && header.getUint32(20) === height;
+};
 function validQuad(value: unknown): value is Quad | null {
   if (value === null) return true;
   if (!Array.isArray(value) || value.length !== 4 || !value.every(p => Array.isArray(p) && p.length === 2 && p.every((n: unknown) => typeof n === 'number' && Number.isFinite(n)))) return false;
@@ -81,8 +88,10 @@ export function createMediaPlayer(options: Options) {
   };
   const release = (key: string, frame: DisplayFrame) => {
     cache.delete(key);
-    decodedBytes -= frame.bitmap.width * frame.bitmap.height * 4;
-    frame.bitmap.close();
+    for (const { bitmap } of frame.layers ?? [frame]) {
+      decodedBytes -= bitmap.width * bitmap.height * 4;
+      bitmap.close();
+    }
   };
   const releaseOtherVariants = () => {
     for (const [key, frame] of cache) {
@@ -120,15 +129,13 @@ export function createMediaPlayer(options: Options) {
     return records.length === 1 && record(entry) && entry.frameCount === shot.frameCount && Array.isArray(entry.frames) && entry.frames.length === shot.frameCount
       ? entry.frames as FrameData[] : null;
   };
-  async function prepare(key: string, current: () => boolean, dimensions: { width: number; height: number },
-    source: () => ArrayBuffer, info: Omit<DisplayFrame, 'bitmap'>, invalid: () => void, waitForSpace = false) {
-    const bytes = dimensions.width * dimensions.height * 4;
-    if (bytes > capacity) return null;
+  async function reserve(bytes: number, current: () => boolean, waitForSpace: boolean) {
+    if (bytes > capacity) return false;
     for (;;) {
-      if (!current()) return null;
+      if (!current()) return false;
       evict(bytes);
       if (decodedBytes + reserved + bytes <= capacity) break;
-      if (!waitForSpace) return null;
+      if (!waitForSpace) return false;
       // Let an incoming picture reach the canvas before reclaiming its bitmap.
       if (reserved || (prepared && prepared !== committed)) {
         await new Promise<void>(resolve => spaceWaiters.add(resolve));
@@ -137,11 +144,19 @@ export function createMediaPlayer(options: Options) {
         committed = prepared = null;
         options.onReleaseCommitted(picture);
         // The next eviction pass can now close it without affecting painted pixels.
-      } else return null;
+      } else return false;
     }
     reserved += bytes;
     report();
+    return true;
+  }
+  const unreserve = (bytes: number) => { reserved -= bytes; report(); wake(); };
+  async function prepare(key: string, current: () => boolean, dimensions: { width: number; height: number },
+    source: () => ArrayBuffer, info: Omit<DisplayFrame, 'bitmap'>, invalid: () => void, waitForSpace = false) {
+    const bytes = dimensions.width * dimensions.height * 4;
+    if (!await reserve(bytes, current, waitForSpace)) return null;
     try {
+      if (!current()) return null;
       const bitmap = await decode(source());
       if (!current() || bitmap.width !== dimensions.width || bitmap.height !== dimensions.height) {
         bitmap.close();
@@ -158,7 +173,7 @@ export function createMediaPlayer(options: Options) {
     } catch {
       if (current()) invalid();
       return null;
-    } finally { reserved -= bytes; report(); wake(); }
+    } finally { unreserve(bytes); }
   }
   async function request(target: Target): Promise<DisplayFrame | null> {
     if (destroyed) return null;
@@ -238,7 +253,59 @@ export function createMediaPlayer(options: Options) {
       return plate;
     } catch { return null; }
   }
-  const cancel = () => { generation++; targetKey = ''; stillPins.clear(); wake(); };
+  const cancel = () => { generation++; targetKey = ''; stillPins.clear(); prepared = null; wake(); };
+  async function requestLayers(shot: MediaShot, stack: readonly LiteLayer[]): Promise<DisplayFrame | null> {
+    if (destroyed || !stack.length) return null;
+    const key = `lite/${aspect}/${tier}/${stack.map(layer => layer.url).join('|')}`;
+    const epoch = generation;
+    const variant = { aspect, tier };
+    const current = () => !destroyed && epoch === generation;
+    const cached = cache.get(key);
+    if (cached) { prepared = cached; return cached; }
+    const dimensions = plateDimensions(shot);
+    const prefix = `${version}/${shot.id}/${aspect}/`;
+    if (!dimensions || stack.some(layer => !layer.url.startsWith(prefix) || !/^lite-[a-z0-9-]+\.png$/.test(layer.url.slice(prefix.length)))) return null;
+    const bytes = dimensions.width * dimensions.height * 4 * stack.length;
+    if (bytes > capacity) return null;
+    try {
+      const sources = await Promise.all(stack.map(async layer => {
+        const url = `/media/${layer.url}`;
+        const promise = load(plates, url, readBytes);
+        const source = await promise;
+        const invalid = () => { if (current()) invalidate(plates, url, promise); };
+        if (!matchesPngSize(source, dimensions.width, dimensions.height)) {
+          invalid();
+          throw new Error('Lite PNG dimensions do not match manifest');
+        }
+        return { source, invalid };
+      }));
+      if (!await reserve(bytes, current, true)) return null;
+      const layers: NonNullable<DisplayFrame['layers']> = [];
+      let published = false;
+      try {
+        for (const [index, layer] of stack.entries()) {
+          if (!current()) return null;
+          const { source, invalid } = sources[index]!;
+          let bitmap: ImageBitmap;
+          try { bitmap = await decode(source, 'image/png'); } catch { invalid(); return null; }
+          layers.push({ ...layer, bitmap });
+          if (bitmap.width !== dimensions.width || bitmap.height !== dimensions.height) { invalid(); return null; }
+        }
+        if (!current()) return null;
+        const previous = cache.get(key);
+        if (previous) { prepared = previous; return previous; }
+        const result = { ...variant, bitmap: layers[0]!.bitmap, layers, quad: null, shot: shot.id, frame: 0, plate: false };
+        cache.set(key, result);
+        decodedBytes += bytes;
+        prepared = result;
+        published = true;
+        return result;
+      } finally {
+        if (!published) for (const { bitmap } of layers) bitmap.close();
+        unreserve(bytes);
+      }
+    } catch { return null; }
+  }
   async function requestStills(shots: readonly MediaShot[], onReady: (plate: DisplayFrame) => void) {
     cancel();
     prepared = null;
@@ -271,7 +338,7 @@ export function createMediaPlayer(options: Options) {
     }
   }
   return {
-    request, requestPlate, requestStills,
+    request, requestPlate, requestStills, requestLayers,
     async preloadStills(shots: readonly MediaShot[]) {
       if (destroyed) return;
       await Promise.allSettled(shots.flatMap(shot => {
@@ -317,6 +384,6 @@ export function createMediaPlayer(options: Options) {
     cancel,
     stats,
     requestedUrls: () => [...requestedUrls],
-    destroy() { destroyed = true; generation++; wake(); for (const frame of cache.values()) frame.bitmap.close(); cache.clear(); decodedBytes = 0; data.clear(); chunks.clear(); plates.clear(); report(); },
+    destroy() { destroyed = true; generation++; wake(); for (const [key, frame] of cache) release(key, frame); data.clear(); chunks.clear(); plates.clear(); report(); },
   };
 }

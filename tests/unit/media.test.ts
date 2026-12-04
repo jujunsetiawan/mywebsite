@@ -15,6 +15,68 @@ const data = { schemaVersion: 1, mediaVersion: 'v1', act: 'I', aspect: '16x9', s
 const target = (frame: number) => ({ shot, frame });
 
 describe('media player', () => {
+  const stack = [0.9, 0.1].map((depth, i) => ({ url: `v1/one/16x9/lite-${i}.png`, depth, factor: 1 }));
+  const pngHeader = (width = 2) => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, width, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0, 0, 0, 0]);
+
+  it.each(['IHDR', 'decode', 'bitmap'])('refetches only a layer that failed %s validation on revisit', async failure => {
+    let bad = true;
+    const fetcher = vi.fn(async (url: string) => new Response(pngHeader(bad && url.endsWith('1.png') && failure === 'IHDR' ? 3 : 2)));
+    const closed = vi.fn();
+    let index = 0;
+    const decode = vi.fn(async () => {
+      const second = index++ === 1;
+      if (bad && second && failure === 'decode') throw new Error('corrupt PNG');
+      return { width: bad && second && failure === 'bitmap' ? 3 : 2, height: 1, close: closed } as unknown as ImageBitmap;
+    });
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 16, fetcher, decode });
+    expect(await player.requestLayers(shot, stack)).toBeNull();
+    if (failure === 'IHDR') expect(decode).not.toHaveBeenCalled();
+    expect(player.stats().decodedBytes).toBe(0);
+    bad = false;
+    player.cancel();
+    expect((await player.requestLayers(shot, stack))?.layers).toHaveLength(2);
+    expect(fetcher.mock.calls.map(([url]) => url.split('/').at(-1))).toEqual(['lite-0.png', 'lite-1.png', 'lite-1.png']);
+    player.destroy();
+  });
+
+  it('reserves the whole stack, keeps it cached by identity, and refuses an undersized cap', async () => {
+    const closed = vi.fn();
+    const decode = vi.fn(async () => ({ width: 2, height: 1, close: closed } as unknown as ImageBitmap));
+    const fetcher = vi.fn(async () => new Response(pngHeader()));
+    const options = { version: 'v1', aspect: '16x9', tier: '540', fetcher, decode } as const;
+    const narrow = createMediaPlayer({ ...options, capacity: 15 });
+    expect(await narrow.requestLayers(shot, stack)).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+    narrow.destroy();
+
+    const stats: number[] = [];
+    const player = createMediaPlayer({ ...options, capacity: 16, onStats: value => stats.push(value.decodedBytes) });
+    const frame = await player.requestLayers(shot, stack);
+    expect(frame?.layers).toHaveLength(2);
+    expect(player.stats().decodedBytes).toBe(16);
+    expect(Math.max(...stats)).toBe(16);
+    player.cancel();
+    expect(await player.requestLayers(shot, stack)).toBe(frame);
+    expect(decode).toHaveBeenCalledTimes(2);
+    player.destroy();
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes the entire obsolete partial decode without publishing it', async () => {
+    const closed = vi.fn();
+    let finish!: (bitmap: ImageBitmap) => void;
+    const decode = vi.fn(() => new Promise<ImageBitmap>(resolve => { finish = resolve; }));
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 16,
+      fetcher: async () => new Response(pngHeader()), decode });
+    const loading = player.requestLayers(shot, stack);
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(1));
+    player.setVariant('9x16', '540');
+    finish({ width: 2, height: 1, close: closed } as unknown as ImageBitmap);
+    expect(await loading).toBeNull();
+    expect(closed).toHaveBeenCalledOnce();
+    expect(player.stats().decodedBytes).toBe(0);
+    player.destroy();
+  });
   it.each(['malformed', 'unavailable'])('recovers %s plate metadata without waiting to return the bitmap', async failure => {
     let release!: (response: Response) => void;
     const retry = new Promise<Response>(resolve => { release = resolve; });

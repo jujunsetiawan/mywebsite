@@ -4,6 +4,7 @@ import type { Aspect, MediaTier } from './manifest-types.ts';
 export type FilmCause = 'scroll' | 'resume' | 'seek' | 'boot' | 'clamp';
 export const MOTION_MODES = ['full', 'reduced'] as const;
 export type Motion = (typeof MOTION_MODES)[number];
+export type PresentationTier = 'cinematic' | 'lite';
 export const isMotion = (value: unknown): value is Motion => MOTION_MODES.some(mode => value === mode);
 
 export const HOLD_REASONS = ['game', 'nameCard', 'hub', 'menu'] as const;
@@ -20,7 +21,10 @@ export interface FilmSnapshot {
   progress: number;
   cause: FilmCause;
   aspect: Aspect;
-  tier: MediaTier;
+  tier: PresentationTier;
+  tierSource: 'default' | 'manual';
+  assetTier: MediaTier;
+  beatAssetOverride: string | null;
   motion: Motion;
 }
 
@@ -43,7 +47,9 @@ export interface FilmStore {
   seek(beatId: string): boolean;
   setProgress(progress: number, cause: FilmCause): void;
   setAspect(aspect: Aspect): void;
-  setTier(tier: MediaTier): void;
+  setTier(tier: PresentationTier): void;
+  setAssetTier(tier: MediaTier): void;
+  degradeBeat(beatId: string): void;
   setMotion(motion: Motion, source?: 'explicit'): void;
   setCc(enabled: boolean): void;
 }
@@ -52,8 +58,8 @@ const clamp = (value: number) => Math.min(1, Math.max(0, Number.isFinite(value) 
 const isHoldReason = (value: unknown): value is HoldReason =>
   typeof value === 'string' && (HOLD_REASONS as readonly string[]).includes(value);
 
-export function createFilmStore(timeline: Timeline): FilmStore {
-  let snapshot: Readonly<FilmSnapshot> = Object.freeze({ progress: 0, cause: 'resume', aspect: '16x9', tier: '540', motion: 'full', cc: false });
+export function createFilmStore(timeline: Timeline, defaults: { mode: PresentationTier; tier: MediaTier } = { mode: 'cinematic', tier: '540' }): FilmStore {
+  let snapshot: Readonly<FilmSnapshot> = Object.freeze({ progress: 0, cause: 'resume', aspect: '16x9', tier: defaults.mode, tierSource: 'default', assetTier: defaults.tier, beatAssetOverride: null, motion: 'full', cc: false });
   let holds: readonly HoldReason[] = Object.freeze([]);
   const listeners = new Set<(next: Readonly<FilmSnapshot>) => void>();
   const progressListeners = new Set<(transition: ProgressTransition) => void>();
@@ -121,7 +127,9 @@ export function createFilmStore(timeline: Timeline): FilmStore {
     },
     setProgress: updateProgress,
     setAspect: aspect => { if (aspect !== snapshot.aspect) update({ ...snapshot, aspect, cause: 'resume' }); },
-    setTier: tier => update({ ...snapshot, tier }),
+    setTier: tier => update({ ...snapshot, tier, tierSource: 'manual', beatAssetOverride: null }),
+    setAssetTier: assetTier => update({ ...snapshot, assetTier }),
+    degradeBeat: beatId => { if (timeline.startOf(beatId) !== null) update({ ...snapshot, beatAssetOverride: beatId }); },
     setMotion: (motion, source) => {
       update({ ...snapshot, motion });
       if (source === 'explicit') explicitMotionListeners.forEach(listener => listener(motion));

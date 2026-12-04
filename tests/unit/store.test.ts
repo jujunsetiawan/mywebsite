@@ -8,6 +8,18 @@ const timeline = buildTimeline(
 )!;
 
 describe('film store', () => {
+  it('publishes a manual tier and clears the beat override atomically without releasing a hold', () => {
+    const store = createFilmStore(timeline);
+    store.setProgress(0.25, 'scroll');
+    store.addHold('menu');
+    store.degradeBeat('I.1');
+    const snapshots: unknown[] = [];
+    store.subscribe(snapshot => snapshots.push(snapshot));
+    store.setTier('lite');
+    expect(snapshots).toEqual([expect.objectContaining({ tier: 'lite', tierSource: 'manual', assetTier: '540', beatAssetOverride: null, progress: 0.25 })]);
+    expect(store.getHolds()).toEqual(['menu']);
+    expect(createFilmStore(timeline).getSnapshot()).toMatchObject({ tier: 'cinematic', tierSource: 'default' });
+  });
   it('retains reduced motion through progress changes without changing progress itself', () => {
     const store = createFilmStore(timeline);
     store.setProgress(0.2, 'scroll');
@@ -43,11 +55,11 @@ describe('film store', () => {
     store.addHold('game');
     store.setAspect('9x16');
     store.setAspect('9x16');
-    store.setTier('1080');
+    store.setAssetTier('1080');
     store.setMotion('full');
 
     expect(snapshots).toHaveLength(4);
-    expect(store.getSnapshot()).toEqual({ progress: 0.25, cause: 'resume', aspect: '9x16', tier: '1080', motion: 'full', cc: false });
+    expect(store.getSnapshot()).toMatchObject({ progress: 0.25, cause: 'resume', aspect: '9x16', tier: 'cinematic', assetTier: '1080', motion: 'full', cc: false });
     expect(store.getHolds()).toEqual(['game']);
     expect(Object.isFrozen(store.getSnapshot())).toBe(true);
   });
@@ -67,7 +79,7 @@ describe('film store', () => {
     const unsubscribe = store.subscribeProgress(action => actions.push(action));
     store.setProgress(2, 'scroll');
     store.setAspect('9x16');
-    store.setTier('540');
+    store.setAssetTier('540');
     store.seek('II.1');
     store.seek('II.1');
     store.seek('missing');

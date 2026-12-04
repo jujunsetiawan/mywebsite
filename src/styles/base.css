@@ -390,6 +390,8 @@ html[data-film-active] body > .bar { visibility: hidden; }
 }
 .film-control[aria-disabled="true"] { cursor: default; }
 .film-control[data-chrome="cc"][aria-pressed="true"] { color: var(--ink-primary); text-decoration: underline; text-underline-offset: 4px; }
+.film-control[data-chrome="tier"][aria-pressed="false"] [data-tier-option="cinematic"],
+.film-control[data-chrome="tier"][aria-pressed="true"] [data-tier-option="lite"] { color: var(--ink-primary); text-decoration: underline; text-underline-offset: 4px; }
 [data-chrome="motion"] { text-transform: uppercase; }
 [data-motion="reduced"] :is([data-entry-motion], [data-chrome="motion"]) {
   color: var(--ink-primary);

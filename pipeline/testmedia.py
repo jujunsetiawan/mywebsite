@@ -22,7 +22,8 @@ from lib import pack, shot, toolchain
 
 FRAME_COUNT = 24
 CHUNK_SIZE = 72
-LAYERS = ('room', 'glass', 'city', 'sky')
+LAYER_PLAN = (('sky', 0.95, 0.25), ('city', 0.72, 0.6), ('room', 0.33, 0.8), ('glass', 0.12, 1))
+LAYERS = tuple(name for name, _, _ in LAYER_PLAN)
 FLASH_TYPES = ('lightning', 'alarm-pulse', 'intrusion-blink', 'beacons', 'phone-glow', 'crt-line')
 YAML_PARSER = Path(__file__).resolve().parent.parent / 'scripts/manifest/parse-beat-map.cjs'
 
@@ -37,13 +38,15 @@ def validate_version(version: str) -> None:
         raise ValueError(f'invalid media version: {version!r}')
 
 
-def manifest_shot(shot_id: str, act: str, version: str, chunk_bytes: dict) -> dict:
+def manifest_shot(shot_id: str, act: str, version: str, chunk_bytes: dict, quads: dict) -> dict:
     """Construct one manifest entry from sizes measured from packed chunks."""
     validate_version(version)
     item = pack.build_manifest(version, shot_id, act, FRAME_COUNT, 24, CHUNK_SIZE, chunk_bytes)['shots'][0]
     item['plates'] = {aspect: f'{version}/{shot_id}/{aspect}/plate.avif' for aspect in ('16x9', '9x16')}
     item['liteLayers'] = {
-        aspect: [f'{version}/{shot_id}/{aspect}/lite-{layer}.png' for layer in LAYERS]
+        aspect: [{'url': f'{version}/{shot_id}/{aspect}/lite-{layer}.png', 'depth': depth, 'factor': factor,
+                  **({'monitor': quads[(shot_id, aspect)][0]} if layer == 'glass' and quads[(shot_id, aspect)][0] is not None else {})}
+                 for layer, depth, factor in LAYER_PLAN]
         for aspect in ('16x9', '9x16')
     }
     item['flashMarkers'] = [12] if shot_id == 'act-three' else []
@@ -251,7 +254,7 @@ def generate(version: str, out: Path, ffmpeg: str, jobs: int) -> None:
                     merge_frame_data(frame_data[key], data)
                 else:
                     frame_data[key] = data
-            entry = manifest_shot(name, act, version, sizes)
+            entry = manifest_shot(name, act, version, sizes, quads)
             entry['flashCues'] = [FLASH_TYPES[len(entries)]]
             entries.append(entry)
             print(f'[testmedia] packed {name}', flush=True)

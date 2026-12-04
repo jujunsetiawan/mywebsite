@@ -24,6 +24,8 @@ export function mountMediaHud(view: Window, player: ReturnType<typeof createMedi
   view.document.body.append(element);
   let previous = 0, raf = 0;
   const frames: number[] = [];
+  const scrubFrames: number[] = [];
+  let scrubAt = 0, scrubProgress: number | undefined;
   const tick = (now: number) => {
     if (previous && now > previous) { frames.push(now - previous); if (frames.length > 300) frames.shift(); }
     previous = now;
@@ -34,9 +36,21 @@ export function mountMediaHud(view: Window, player: ReturnType<typeof createMedi
     const transfer = measureTransfers(view.performance.getEntriesByType('resource') as PerformanceResourceTiming[], urls, since);
     const transferLabel = transfer.entries < stats.requests ? `${transfer.bytes} (partial ${transfer.entries}/${stats.requests})` : String(transfer.bytes);
     const { aspect, tier } = player.variant();
-    element.textContent = `fps median ${percentile(fps, 0.5).toFixed(1)} p5 ${percentile(fps, 0.05).toFixed(1)}\nframe ms ${percentile(frames, 0.5).toFixed(1)}\ndecode ms p50 ${percentile(decodes, 0.5).toFixed(1)} p95 ${percentile(decodes, 0.95).toFixed(1)}\ncache bytes ${stats.decodedBytes} requests ${stats.requests} transfer bytes ${transferLabel}\npath ${decoder.path()} tier ${tier} aspect ${aspect}`;
+    element.textContent = `fps median ${percentile(fps, 0.5).toFixed(1)} p5 ${percentile(fps, 0.05).toFixed(1)}\nLite layered scrub telemetry: FPS median ${percentile(scrubFrames, 0.5).toFixed(1)} (${scrubFrames.length} intervals)\nframe ms ${percentile(frames, 0.5).toFixed(1)}\ndecode ms p50 ${percentile(decodes, 0.5).toFixed(1)} p95 ${percentile(decodes, 0.95).toFixed(1)}\ncache bytes ${stats.decodedBytes} requests ${stats.requests} transfer bytes ${transferLabel}\npath ${decoder.path()} tier ${tier} aspect ${aspect}`;
     raf = view.requestAnimationFrame(tick);
   };
   raf = view.requestAnimationFrame(tick);
-  return { destroy() { view.cancelAnimationFrame(raf); element.remove(); } };
+  return {
+    scrubPaint(progress: number, now: number) {
+      if (scrubProgress === progress) return;
+      if (scrubAt && now > scrubAt && now - scrubAt < 250) {
+        scrubFrames.push(1000 / (now - scrubAt));
+        if (scrubFrames.length > 300) scrubFrames.shift();
+      }
+      scrubAt = now;
+      scrubProgress = progress;
+    },
+    pauseScrub() { scrubAt = 0; scrubProgress = undefined; },
+    destroy() { view.cancelAnimationFrame(raf); element.remove(); },
+  };
 }

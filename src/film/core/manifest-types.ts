@@ -8,7 +8,8 @@ export type FlashCue = 'lightning' | 'alarm-pulse' | 'intrusion-blink' | 'beacon
 export interface MediaVariant { aspect: Aspect; frameCount: number; tiers: { tier: MediaTier; width: number; height: number; totalBytes: number; chunkBytes: number[] }[] }
 export interface MediaChunk { url: string; totalBytes: number; slices: { offset: number; length: number }[] }
 export interface ManifestShot { id: string; frameCount: number; authoringFps: number; monitorFrames?: string; ambient?: AmbientLoop }
-export interface MediaShot extends ManifestShot { act: string; chunkSize: 72; chunkCount: number; urlPattern: string; aspects: MediaVariant[]; plates: Record<Aspect, string>; liteLayers: Record<Aspect, string[]>; flashMarkers: number[]; flashCues?: FlashCue[] }
+export interface LiteLayer { url: string; depth: number; factor: number; monitor?: Quad }
+export interface MediaShot extends ManifestShot { act: string; chunkSize: 72; chunkCount: number; urlPattern: string; aspects: MediaVariant[]; plates: Record<Aspect, string>; liteLayers: Record<Aspect, LiteLayer[]>; flashMarkers: number[]; flashCues?: FlashCue[] }
 export interface Manifest { schemaVersion: 1; mediaVersion: string; assetTier: 'placeholder'; shots: ManifestShot[]; bench?: MediaChunk; ambientClips?: (MediaChunk & { act: string; id: string; fps: number })[] }
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -35,7 +36,7 @@ export function isManifest(v: unknown): v is Manifest {
         typeof shot.act !== 'string' || !/^[IVX]+$/.test(shot.act) || shot.chunkSize !== 72 || !positiveInt(shot.chunkCount) ||
         shot.urlPattern !== '<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin' ||
         !Array.isArray(shot.aspects) || !shot.aspects.every(isVariant) || !record(shot.plates) || !record(shot.liteLayers) ||
-        !['16x9', '9x16'].every(a => typeof (shot.plates as Record<string, unknown>)[a] === 'string' && Array.isArray((shot.liteLayers as Record<string, unknown>)[a]) && ((shot.liteLayers as Record<string, unknown>)[a] as unknown[]).every(p => typeof p === 'string')) ||
+        !['16x9', '9x16'].every(a => typeof (shot.plates as Record<string, unknown>)[a] === 'string' && isLiteStack((shot.liteLayers as Record<string, unknown>)[a], `${v.mediaVersion}/${shot.id}/${a}`)) ||
         !Array.isArray(shot.flashMarkers) || !shot.flashMarkers.every(n => Number.isSafeInteger(n) && n >= 0 && n < (shot.frameCount as number)) ||
         (shot.flashCues !== undefined && (!Array.isArray(shot.flashCues) || !shot.flashCues.every(c => ['lightning', 'alarm-pulse', 'intrusion-blink', 'beacons', 'phone-glow', 'crt-line'].includes(c)))) ||
         (shot.monitorFrames !== undefined && (typeof shot.monitorFrames !== 'string' || !/^\/film-frames\/[a-z0-9-]+\.json$/.test(shot.monitorFrames))) ||
@@ -45,9 +46,25 @@ export function isManifest(v: unknown): v is Manifest {
       const matches = (shot.aspects as MediaVariant[]).filter(v => v.aspect === aspect);
       if (matches.length !== 1 || matches[0]!.frameCount !== shot.frameCount ||
           matches[0]!.tiers.length !== tiers.length ||
-          !tiers.every(t => matches[0]!.tiers.filter(entry => entry.tier === t && entry.chunkBytes.length === shot.chunkCount).length === 1) ||
-          ((shot.liteLayers as Record<string, unknown[]>)[aspect] ?? []).length !== 4) return false;
+          !tiers.every(t => matches[0]!.tiers.filter(entry => entry.tier === t && entry.chunkBytes.length === shot.chunkCount).length === 1)) return false;
     }
+  }
+  return true;
+}
+
+const normalized = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1;
+
+export function isLiteStack(value: unknown, base: string): value is LiteLayer[] {
+  if (!Array.isArray(value) || value.length < 2) return false;
+  const urls = new Set<string>();
+  let previous = Infinity, anchors = 0;
+  for (const layer of value) {
+    if (!record(layer) || typeof layer.url !== 'string' || !layer.url.startsWith(`${base}/`) ||
+        !/^lite-[a-z0-9]+(?:-[a-z0-9]+)*\.png$/.test(layer.url.slice(base.length + 1)) || urls.has(layer.url) ||
+        !normalized(layer.depth) || layer.depth >= previous || !normalized(layer.factor)) return false;
+    if (layer.monitor !== undefined && (++anchors > 1 || !isMonitorFrames({ frames: [layer.monitor] }, 1))) return false;
+    urls.add(layer.url);
+    previous = layer.depth;
   }
   return true;
 }

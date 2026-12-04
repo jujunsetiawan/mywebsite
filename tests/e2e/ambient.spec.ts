@@ -35,7 +35,7 @@ async function useFilmFixture(page: Page, monitorLoop = false) {
     const relative = new URL(route.request().url()).pathname.slice('/__film/'.length);
     let source = (await readFile(resolve('src/film', relative), 'utf8')).replaceAll('import.meta.env.DEV', 'false');
     if (relative === 'island.ts') {
-      const needle = 'const store = createFilmStore(timeline);';
+      const needle = 'const store = createFilmStore(timeline, capability);';
       if (!source.includes(needle)) throw new Error('Film store fixture injection point missing');
       source = source.replace(needle, `${needle}\n    (window as any).__filmTestStore = store;`);
     }
