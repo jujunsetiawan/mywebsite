@@ -21,6 +21,7 @@ async function withOtherHold(page: Page) {
 test('collapsed menu opens with focus and closes without moving the film', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/en/');
+  await page.locator('[data-entry-tier="cinematic"]').click();
   await page.locator('[data-entry-start]').click();
   const trigger = page.locator('[data-hold-trigger="menu"]');
   const sheet = page.locator('[data-hold-panel="menu"]');

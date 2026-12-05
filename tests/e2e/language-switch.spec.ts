@@ -106,6 +106,7 @@ for (const scenario of ['provider', 'network'] as const) {
 test('preserves all simultaneous mid-film state and element identities across a language swap', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/id/?source=matrix#hubungi');
+  await page.locator('[data-entry-tier="cinematic"]').click();
   await page.locator('[data-entry-start]').click();
   await page.locator('#contact-name').fill('Matrix visitor');
   await page.locator('#contact-contact').fill('matrix@example.com');

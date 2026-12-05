@@ -8,6 +8,26 @@ const timeline = buildTimeline(
 )!;
 
 describe('film store', () => {
+  it.each([false, true])('publishes capability once using current motion and honoring same-tier selection (%s)', manual => {
+    const store = createFilmStore(timeline);
+    store.setProgress(0.25, 'scroll');
+    store.addHold('menu');
+    store.degradeBeat('I.1');
+    store.setMotion('reduced');
+    if (manual) store.setTier('lite');
+    const snapshots: unknown[] = [];
+    const transitions: unknown[] = [];
+    store.subscribe(state => snapshots.push(state));
+    store.subscribeProgress(event => transitions.push(event));
+    store.subscribeHolds(event => transitions.push(event));
+    store.publishCapability?.({ mode: 'cinematic', tier: '720', uaLabel: 'Safari / iOS' });
+    store.publishCapability?.({ mode: 'lite', tier: '1080', uaLabel: 'Other / Other' });
+    expect(snapshots).toEqual([expect.objectContaining({ progress: 0.25, cause: 'scroll', tier: 'lite', recommendedTier: 'cinematic', assetTier: '720', uaLabel: 'Safari / iOS' })]);
+    store.setMotion('full');
+    expect(store.getSnapshot().tier).toBe(manual ? 'lite' : 'cinematic');
+    expect(store.getHolds()).toEqual(['menu']);
+    expect(transitions).toEqual([]);
+  });
   it('publishes a manual tier and clears the beat override atomically without releasing a hold', () => {
     const store = createFilmStore(timeline);
     store.setProgress(0.25, 'scroll');

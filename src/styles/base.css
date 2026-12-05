@@ -309,6 +309,8 @@ a, button, input, textarea, select, [tabindex]:not([tabindex='-1']) {
   color: var(--ink-primary);
 }
 .film-entry-actions button { background: transparent; border: 1px solid currentColor; border-radius: var(--radius-pill); cursor: pointer; font: inherit; }
+.film-entry-tiers:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; }
+.film-entry-tiers button:not([aria-pressed="true"]) { border-color: transparent; }
 
 /* ---------- Interactive hold panels (Story 3.7) ---------- */
 

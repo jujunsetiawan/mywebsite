@@ -14,10 +14,11 @@ import type { FilmCopy } from './adapters/language-switch.ts';
 import { publishTransitions } from './adapters/transitions.ts';
 import { browserFilmStorage } from './adapters/storage.ts';
 import { browserMotionPreference } from './adapters/motion-preference.ts';
+import { browserCapabilityHints, compactLayoutQuery, runCapabilityBenchmark } from './adapters/capability-browser.ts';
 import { isBeatMap, totalWeight, type BeatMap } from './core/beat-map.ts';
 import { selectAsset } from './core/assets.ts';
-import { connectMotion, resolveCapability } from './core/capability.ts';
-import { isManifest, isMonitorFrames, type MonitorFrames, type MediaShot } from './core/manifest-types.ts';
+import { connectMotion, readCapabilityPolicy, recommendCapability, resolveCapability, stageShortEdge } from './core/capability.ts';
+import { playbackManifest, isMonitorFrames, type MonitorFrames, type MediaShot } from './core/manifest-types.ts';
 import { resolveViewport, stageAspect } from './core/viewport.ts';
 import { createFilmStore } from './core/store.ts';
 import { createFilmClock } from './core/clock.ts';
@@ -46,15 +47,16 @@ export function mountIsland(root: Document) {
   const offerPresentation = root.querySelector<HTMLElement>('[data-offer-presentation]');
   entry?.focus({ preventScroll: true });
   if (!host || !spacer) return null;
-  let assets: unknown;
+  let manifest: unknown;
   let map: BeatMap;
   try {
-    assets = JSON.parse(host.dataset.manifest ?? '');
+    manifest = JSON.parse(host.dataset.manifest ?? '');
     map = JSON.parse(host.dataset.beatMap ?? '') as BeatMap;
   } catch {
     return null;
   }
-  if (!isManifest(assets) || !isBeatMap(map)) return null;
+  const assets = playbackManifest(manifest);
+  if (!assets || !isBeatMap(map)) return null;
   const view = root.defaultView;
   const storage = view ? browserFilmStorage(view) : undefined;
   const source = view ? browserMotionPreference(view) : undefined;
@@ -89,6 +91,7 @@ export function mountIsland(root: Document) {
     let requestFailed = false;
     let litePlaceholder = false;
     let disposed = false;
+    const benchmarkLifetime = new AbortController();
     let hud: { destroy(): void; scrubPaint(progress: number, now: number): void; pauseScrub(): void } | null = null;
     const mediaEnabled = assets.mediaVersion !== 'placeholder-v1';
     let lastTier = store.getSnapshot().tier;
@@ -122,6 +125,7 @@ export function mountIsland(root: Document) {
     view.addEventListener('pagehide', event => {
       if (event.persisted) return;
       disposed = true;
+      benchmarkLifetime.abort();
       if (animation) view.cancelAnimationFrame(animation);
       lifecycle.destroy();
       stopMotion();
@@ -144,7 +148,8 @@ export function mountIsland(root: Document) {
         const beatShot = state.tier === 'lite' && state.motion === 'full'
           ? timeline.beats.find(beat => beat.id === frame.beat)?.shots[0] as MediaShot | undefined : undefined;
         const asset = assetFor(state, frame.beat, beatShot);
-        const tier = asset.kind === 'sequence' ? asset.tier : state.assetTier;
+        // Stills and layers do not use the negotiated sequence resolution.
+        const tier = asset.kind === 'sequence' ? asset.tier : player.variant().tier;
         const variantChanged = player.setVariant(asset.aspect, tier);
         if (variantChanged || lastTier !== state.tier) handoff = true;
         lastTier = state.tier;
@@ -396,10 +401,8 @@ export function mountIsland(root: Document) {
     root.addEventListener('film-language-change', renderMotion);
     renderMotion();
     mountHolds(root, store, scroll);
-    let media: MediaQueryList | undefined;
-    try { media = view.matchMedia('(max-width: 320px), (max-height: 480px)'); } catch { /* Use viewport dimensions. */ }
-    const trackedMedia = typeof media?.addEventListener === 'function' ? media : undefined;
-    const isCompact = () => trackedMedia?.matches ?? (view.innerWidth <= 320 || view.innerHeight <= 480);
+    const media = compactLayoutQuery(view);
+    const isCompact = () => media?.matches ?? (view.innerWidth <= 320 || view.innerHeight <= 480);
     const topBar = root.querySelector<HTMLElement>('.film-bar--top');
     const bottomBar = root.querySelector<HTMLElement>('.film-bar--bottom');
     const topControls = topBar?.querySelector<HTMLElement>('.film-scroll-controls');
@@ -433,7 +436,8 @@ export function mountIsland(root: Document) {
       reflow();
       if (cause === 'hold' && holds.length === 0) topControls?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
     });
-    if (trackedMedia) trackedMedia.addEventListener('change', reflow);
+    if (typeof media?.addEventListener === 'function') media.addEventListener('change', reflow);
+    else if (typeof media?.addListener === 'function') media.addListener(reflow);
     else view.addEventListener('resize', reflow);
     reflow();
     mountKeyboard(root, host, destination => { chrome[destination](); }, () => store.getHolds().length > 0);
@@ -464,9 +468,27 @@ export function mountIsland(root: Document) {
       if (startContainer) startContainer.hidden = false;
       const motionContainer = entry.querySelector<HTMLElement>('[data-entry-motion-container]');
       if (motionContainer) motionContainer.hidden = false;
+      const pair = entry.querySelector<HTMLElement>('[data-entry-tier-pair]');
+      if (pair) {
+        const cinematic = pair.querySelector<HTMLButtonElement>('[data-entry-tier="cinematic"]');
+        const lite = pair.querySelector<HTMLButtonElement>('[data-entry-tier="lite"]');
+        const helper = entry.querySelector<HTMLElement>('[data-entry-tier-help]');
+        const renderTier = ({ tier, tierSource, motion, recommendedTier }: ReturnType<typeof store.getSnapshot>) => {
+          for (const button of [cinematic, lite]) {
+            const pressed = String(tier === button?.dataset.entryTier);
+            if (button?.getAttribute('aria-pressed') !== pressed) button?.setAttribute('aria-pressed', pressed);
+          }
+          if (helper) helper.hidden = tierSource === 'manual' || tier !== 'lite' || !(motion === 'reduced' || recommendedTier === 'lite');
+        };
+        cinematic?.addEventListener('click', () => store.setTier('cinematic'));
+        lite?.addEventListener('click', () => store.setTier('lite'));
+        store.subscribe(renderTier);
+        renderTier(store.getSnapshot());
+        pair.hidden = false;
+      }
       entry.addEventListener('keydown', event => {
         if (event.key !== 'Tab') return;
-        const controls = Array.from(entry.querySelectorAll<HTMLElement>('#entry-title, [data-entry-start], [data-entry-motion], [data-entry-skip], [data-entry-contact]'));
+        const controls = Array.from(entry.querySelectorAll<HTMLElement>('#entry-title, [data-entry-start], [data-entry-tier], [data-entry-motion], [data-entry-skip], [data-entry-contact]'));
         const index = controls.indexOf(root.activeElement as HTMLElement);
         const next = event.shiftKey ? (index <= 0 ? controls.length - 1 : index - 1) : (index + 1) % controls.length;
         if (controls[next]) {
@@ -509,6 +531,20 @@ export function mountIsland(root: Document) {
       };
       bindSeek('[data-entry-skip]', skip > 0 ? timeline.beats[skip - 1]?.id : undefined, '[data-act-five]');
       bindSeek('[data-entry-contact]', timeline.startOf('offer') === null ? undefined : 'offer', '[data-offer-heading]');
+      if (pair) {
+        const policy = readCapabilityPolicy(host.dataset.capabilityPolicy);
+        const edge = stageShortEdge(host.clientWidth, host.clientHeight, view.innerWidth, view.innerHeight);
+        const hints = browserCapabilityHints(view);
+        const start = () => {
+          if (disposed) return;
+          void runCapabilityBenchmark(assets.bench, assets.mediaVersion, policy.deadlineMs, view.fetch.bind(view),
+            () => new Worker(new URL('./adapters/media-decode.worker.ts', import.meta.url), { type: 'module' }),
+            benchmarkLifetime.signal).then(mean => {
+              if (!disposed) store.publishCapability(recommendCapability(edge, mean, hints, policy));
+            });
+        };
+        view.requestAnimationFrame(() => view.requestAnimationFrame(start));
+      }
     } else {
       host.dataset.activated = '';
       root.documentElement.dataset.filmActive = '';

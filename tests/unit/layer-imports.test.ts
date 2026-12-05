@@ -128,3 +128,12 @@ describe('scanner helpers', () => {
     expect(out.split('\n')).toHaveLength(3);
   });
 });
+it.each(['navigator.userAgent', 'window.navigator.deviceMemory', 'view?.matchMedia("x")', 'globalThis["navigator"]', 'window [ /* key */ "matchMedia" ]', 'globalThis[`navigator`]', 'const { navigator: device } = window'])('rejects capability probe %s outside the adapter', code => {
+  expect(checkFile('src/film/island.ts', code)).toHaveLength(1);
+});
+
+it('only permits the network adapter’s connectivity read', () => {
+  expect(checkFile('src/film/adapters/network.ts', 'navigator.onLine')).toEqual([]);
+  expect(checkFile('src/film/adapters/network.ts', 'navigator.userAgent')).toHaveLength(1);
+  expect(checkFile('src/film/adapters/network.ts', 'typeof navigator === "object"')).toHaveLength(1);
+});

@@ -223,6 +223,25 @@ export function resolveSpecifier(specifier: string, fileRel: string): string | n
 
 const isWithin = (target: string, dir: string): boolean => target === dir || target.startsWith(`${dir}/`);
 
+const CAPABILITY_PROBE_FILES = new Set(['src/film/adapters/capability-browser.ts', 'src/film/adapters/motion-preference.ts', 'src/film/boot.ts']);
+
+function capabilityReferences(code: string): GlobalRef[] {
+  const expressions = sanitize(code, true);
+  const withStrings = sanitize(code, false);
+  const refs: GlobalRef[] = [];
+  for (const match of expressions.matchAll(/(?<![\w$])(?:navigator|matchMedia)(?![\w$])/g)) {
+    const index = match.index!;
+    const objectBinding = /\b(?:const|let|var)\s*\{[^{}]*$/.test(expressions.slice(0, index));
+    if (objectBinding || !isKeyPosition(expressions, index, index + match[0].length)) refs.push({ index, name: match[0] });
+  }
+  for (const match of withStrings.matchAll(/[\w$.)\]]\s*(?:\?\.\s*)?\[\s*(['"`])(navigator|matchMedia)\1\s*\]/g)) {
+    const index = match.index!;
+    const opening = index + match[0].indexOf('[');
+    if (expressions[opening] === '[' && expressions[index]?.trim()) refs.push({ index: opening, name: match[2]! });
+  }
+  return refs;
+}
+
 function lineAt(text: string, index: number): number {
   let line = 1;
   for (let k = 0; k < index && k < text.length; k++) if (text[k] === '\n') line += 1;
@@ -263,6 +282,16 @@ export function checkFile(
           detail: `references browser global '${g.name}'`,
         });
       }
+    }
+  }
+  if (rules === LAYER_RULES && isWithin(fileRel, 'src') && !CAPABILITY_PROBE_FILES.has(fileRel)) {
+    const text = sanitize(code, true);
+    for (const { name, index } of capabilityReferences(code)) {
+      if (fileRel === 'src/film/adapters/network.ts' && name === 'navigator' &&
+          (/^navigator\s*\.\s*onLine\b/.test(text.slice(index)) || /\btypeof\s+$/.test(text.slice(0, index)) && /^navigator\s*===\s*(['"])undefined\1/.test(sanitize(code, false).slice(index)))) continue;
+      const line = lineAt(code, index);
+      if (violations.some(v => v.line === line && v.detail === `references browser global '${name}'`)) continue;
+      violations.push({ file: fileRel, line, rule: 'capability-probe-ownership', detail: `references '${name}' outside its browser adapter` });
     }
   }
   return violations;

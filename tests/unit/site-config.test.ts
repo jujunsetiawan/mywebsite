@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { deepMerge, loadSiteConfig, resolveSiteEnv, SiteConfigError } from '../../config/load.ts';
 import { beaconToken, isIndexable, SITE_ENVS, type SiteConfig } from '../../config/site.schema.ts';
+import { readCapabilityPolicy } from '../../src/film/core/capability.ts';
+import { astroBuild } from './helpers/astro-build.ts';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 const astroBin = path.join(repoRoot, 'node_modules/astro/bin/astro.mjs');
@@ -212,3 +214,13 @@ describe('astro build with an invalid site config', () => {
     expect(output).toMatch(/productionOrigin: /);
   }, 120_000);
 });
+
+it('passes a non-default capability deadline from site config through built Entry markup', () => {
+  const dir = configDir({ development: { ...valid('development'), capability: { deadlineMs: 725 } } });
+  const out = path.join(tmpRoot, 'capability-build');
+  const { run, output } = astroBuild(out, { SITE_ENV: 'development', SITE_CONFIG_DIR: dir });
+  expect(run.status, output).toBe(0);
+  const html = readFileSync(path.join(out, 'id/index.html'), 'utf8');
+  const policy = /data-capability-policy="([^"]*)"/.exec(html)?.[1]?.replaceAll('&quot;', '"');
+  expect(readCapabilityPolicy(policy).deadlineMs).toBe(725);
+}, 120_000);

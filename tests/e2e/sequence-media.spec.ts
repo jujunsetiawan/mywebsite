@@ -5,14 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { validateManifest } from '../../scripts/manifest/schema.ts';
+import { requireAvifBitmap } from './avif-codec.ts';
 const fixtureManifest = JSON.parse(readFileSync('content/asset-manifest.json', 'utf8'));
+// The playback fixtures only provide 540p chunks. Capability negotiation is
+// exercised separately with its own packed AVIF input.
+const fixedTierMarkup = (html: string) => html.replaceAll('data-entry-tier', 'data-fixture-tier');
 
 async function mountSourceFixture(page: Page, dev = false, fixedClock = false) {
   await page.route('**/_astro/index.astro*js', route => route.fulfill({ contentType: 'text/javascript', body: `import { mountIsland } from '/__film/island.ts'; mountIsland(document);` }));
   await page.route('**/__film/**/*.ts', async route => {
     const relative = new URL(route.request().url()).pathname.slice('/__film/'.length);
     let source = readFileSync(join('src/film', relative), 'utf8').replaceAll('import.meta.env.DEV', String(dev));
-    if (relative === 'island.ts') source = source.replace('const store = createFilmStore(timeline, capability);', 'const store = createFilmStore(timeline, capability); window.__filmTestStore = store;');
+    if (relative === 'island.ts') source = fixedTierMarkup(source).replace('const store = createFilmStore(timeline, capability);', 'const store = createFilmStore(timeline, capability); window.__filmTestStore = store;');
     if (fixedClock && relative === 'island.ts') source = source.replace('createFilmClock(() => view.performance.now())', 'createFilmClock(() => 0)');
     const body = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
     await route.fulfill({ contentType: 'text/javascript', body });
@@ -52,7 +56,8 @@ async function litePngs(page: Page, aspect: FixtureAspect) {
   return Object.fromEntries(Object.entries(encoded).map(([id, png]) => [id, Buffer.from(png, 'base64')]));
 }
 
-test('painted Lite roundtrip preserves the monitor and story through Offer', async ({ page }, info) => {
+test('painted Lite roundtrip preserves the monitor and story through Offer', async ({ page, browserName }, info) => {
+  await requireAvifBitmap(page, browserName);
   await page.setViewportSize({ width: 960, height: 650 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mountSourceFixture(page, false, true);
@@ -204,7 +209,8 @@ for (const aspect of ['16x9', '9x16'] as const) {
   });
 }
 
-test('Lite retains pixels and anchors across loading, ignores obsolete stacks, and falls back to a still', async ({ page }) => {
+test('Lite retains pixels and anchors across loading, ignores obsolete stacks, and falls back to a still', async ({ page, browserName }) => {
+  await requireAvifBitmap(page, browserName);
   await page.setViewportSize({ width: 900, height: 560 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mountSourceFixture(page);
@@ -283,7 +289,8 @@ for (const [aspect, mode, handoff] of [
   ['16x9', 'cinematic', false], ['16x9', 'lite', false], ['9x16', 'cinematic', false], ['9x16', 'lite', false],
   ['16x9', 'cinematic', true],
 ] as const) {
-  test(handoff ? 'retains the full-motion picture until both reduced stills are ready' : `reduced still playback is reversible in ${mode} ${aspect}`, async ({ page }) => {
+  test(handoff ? 'retains the full-motion picture until both reduced stills are ready' : `reduced still playback is reversible in ${mode} ${aspect}`, async ({ page, browserName }) => {
+    await requireAvifBitmap(page, browserName);
     const portrait = aspect === '9x16';
     await page.setViewportSize(portrait ? { width: 390, height: 844 } : { width: 900, height: 560 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -445,7 +452,8 @@ for (const [aspect, mode, handoff] of [
   });
 }
 
-test('streams synthetic packed AVIF only after entry and restores pixels after reversing', async ({ page }) => {
+test('streams synthetic packed AVIF only after entry and restores pixels after reversing', async ({ page, browserName }) => {
+  await requireAvifBitmap(page, browserName);
   await page.setViewportSize({ width: 1440, height: 900 });
   const dir = mkdtempSync(join(tmpdir(), 'film-avif-'));
   try {
@@ -487,7 +495,7 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
         }
         return `data-manifest="${JSON.stringify(manifest).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
       });
-      await route.fulfill({ response, body: replaced });
+      await route.fulfill({ response, body: fixedTierMarkup(replaced) });
     });
     const requests: string[] = [];
     const pageErrors: string[] = [];
@@ -639,7 +647,8 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-for (const scenario of ['plate retry', 'plate missing', 'frame retry'] as const) test(`hands off at unchanged progress under a one-landscape-bitmap cap (${scenario})`, async ({ page }) => {
+for (const scenario of ['plate retry', 'plate missing', 'frame retry'] as const) test(`hands off at unchanged progress under a one-landscape-bitmap cap (${scenario})`, async ({ page, browserName }) => {
+  await requireAvifBitmap(page, browserName);
   await page.setViewportSize({ width: 390, height: 844 });
   const plateAvailable = scenario !== 'plate missing';
   const capacity = 960 * 540 * 4;
@@ -679,7 +688,7 @@ for (const scenario of ['plate retry', 'plate missing', 'frame retry'] as const)
       }
       return `data-manifest="${JSON.stringify(manifest).replaceAll('"', '&quot;')}"`;
     });
-    await route.fulfill({ response, body: body.replace(/data-decoded-byte-capacity="[^"]*"/, `data-decoded-byte-capacity="${capacity}"`) });
+    await route.fulfill({ response, body: fixedTierMarkup(body).replace(/data-decoded-byte-capacity="[^"]*"/, `data-decoded-byte-capacity="${capacity}"`) });
   });
   const requests: string[] = [];
   let release!: () => void, releaseMetadata!: () => void;

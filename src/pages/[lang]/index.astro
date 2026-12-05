@@ -58,10 +58,16 @@ const initialCopy = JSON.stringify(await filmResources(lang)).replaceAll('<', '\
       <p id="entry-instruction" class="visually-hidden" data-i18n="entry.instruction">{entryInstruction}</p>
       <div class="film-entry-actions">
         <span hidden data-entry-start-container><button type="button" data-entry-start data-i18n="entry.enter">{entryEnter}</button></span>
+        <span hidden class="film-entry-tiers" data-entry-tier-pair role="group" aria-label={await t('entry.tier', lang)} data-i18n-attr="aria-label:entry.tier">
+          <button type="button" data-entry-tier="cinematic" aria-pressed="true">Cinematic</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" data-entry-tier="lite" aria-pressed="false">Lite</button>
+        </span>
         <span hidden data-entry-motion-container><button type="button" class="t-ui-caps" data-entry-motion data-i18n-motion="film.motion;film.motion-reduced" aria-pressed="false">{await t('film.motion', lang)}</button></span>
         <a class="t-ui-caps" href="#film-ending" data-entry-skip data-i18n="entry.skip">{entrySkip}</a>
         {contact !== null && <a class="t-ui-caps" href="#hubungi" data-entry-contact data-i18n="entry.contact">{entryContact}</a>}
       </div>
+      <p hidden data-entry-tier-help data-i18n="entry.tier-lite-help">{await t('entry.tier-lite-help', lang)}</p>
     </div>
   </section>
   <div
@@ -70,6 +76,7 @@ const initialCopy = JSON.stringify(await filmResources(lang)).replaceAll('<', '\
     data-beat-map={JSON.stringify(film.map)}
     data-manifest={JSON.stringify(film.manifest)}
     data-decoded-byte-capacity={site.decodedByteCapacity ?? 67108864}
+    data-capability-policy={JSON.stringify(site.capability ?? {})}
     data-monitor-text={film.cues.find(cue => cue.key === 'film.mirror.three')?.text[lang]}
     data-i18n-attr="data-monitor-text:film.mirror.three"
     aria-hidden="true"

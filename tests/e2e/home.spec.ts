@@ -5,6 +5,7 @@ test('keyboard tier choice keeps progress and resets on reload without resetting
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/id/');
   await page.locator('[data-entry-motion]').click();
+  await page.locator('[data-entry-tier="cinematic"]').click();
   await page.locator('[data-entry-start]').click();
   await showFilmMenu(page);
   const tier = page.locator('[data-chrome="tier"]');
@@ -14,8 +15,10 @@ test('keyboard tier choice keeps progress and resets on reload without resetting
   await expect(tier).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('html')).toHaveAttribute('data-tier', 'lite');
   await expect(stage).toHaveAttribute('data-film-progress', before!);
-  await page.reload();
+  await tier.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-tier', 'cinematic');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-tier', 'lite');
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
 });
 
@@ -29,6 +32,7 @@ test('every act keeps the same visible and hidden story DOM in both tiers', asyn
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.route('**/media/**', route => route.fulfill({ status: 404 }));
   await page.goto('/id/');
+  await page.locator('[data-entry-tier="cinematic"]').click();
   await page.locator('[data-entry-start]').click();
   await page.locator('[data-chrome="cc"]').click();
   const stage = page.locator('[data-film-stage]');
@@ -486,6 +490,8 @@ for (const lang of ['id', 'en'] as const) {
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
     await expect(page.locator('[data-entry-motion]')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-entry-skip]')).toBeFocused();
@@ -585,7 +591,7 @@ for (const lang of ['id', 'en'] as const) {
   test(`/${lang}/ keyboard entry order and hit areas`, async ({ page }) => {
     await page.goto(`/${lang}/`);
     const dialog = page.getByRole('dialog');
-    for (const selector of ['#entry-title', '[data-entry-start]', '[data-entry-motion]', '[data-entry-skip]', '[data-entry-contact]']) {
+    for (const selector of ['#entry-title', '[data-entry-start]', '[data-entry-tier="cinematic"]', '[data-entry-tier="lite"]', '[data-entry-motion]', '[data-entry-skip]', '[data-entry-contact]']) {
       await page.keyboard.press('Tab');
       const item = dialog.locator(selector);
       await expect(item).toBeFocused();
@@ -608,7 +614,7 @@ for (const lang of ['id', 'en'] as const) {
     });
     await page.goto(`/${lang}/`);
     await expect(page.locator('[data-entry-contact]')).toHaveCount(0);
-    for (const selector of ['#entry-title', '[data-entry-start]', '[data-entry-motion]', '[data-entry-skip]', '#entry-title']) {
+    for (const selector of ['#entry-title', '[data-entry-start]', '[data-entry-tier="cinematic"]', '[data-entry-tier="lite"]', '[data-entry-motion]', '[data-entry-skip]', '#entry-title']) {
       await page.keyboard.press('Tab');
       await expect(page.locator(selector)).toBeFocused();
     }
@@ -731,7 +737,7 @@ for (const lang of ['id', 'en'] as const) {
     await page.goto(`/${lang}/`);
 
     await expect(page.locator('[data-film-stage] canvas')).toHaveCount(1);
-    await expect(page.locator('html')).toHaveAttribute('data-tier', 'cinematic');
+    await expect(page.locator('[data-entry-tier-pair]')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'full');
     const headings = page.locator('h2.visually-hidden[tabindex="-1"]');
     await expect(headings).toHaveCount(6);

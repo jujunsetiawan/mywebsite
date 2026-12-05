@@ -15,6 +15,16 @@ export interface Manifest { schemaVersion: 1; mediaVersion: string; assetTier: '
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const positiveInt = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 
+/** Optional benchmark metadata must not prevent film playback. */
+export function playbackManifest(value: unknown): Manifest | null {
+  if (!record(value)) return null;
+  if (value.bench !== undefined && !isMediaChunk(value.bench)) {
+    const { bench: _invalidBench, ...playback } = value;
+    return isManifest(playback) ? playback : null;
+  }
+  return isManifest(value) ? value : null;
+}
+
 export function isManifest(v: unknown): v is Manifest {
   if (!record(v) || v.schemaVersion !== 1 || typeof v.mediaVersion !== 'string' || v.assetTier !== 'placeholder' ||
       !/^[a-z0-9][a-z0-9.-]*$/.test(v.mediaVersion) || v.mediaVersion === 'latest' || !Array.isArray(v.shots) || !v.shots.length ||

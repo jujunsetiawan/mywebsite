@@ -31,7 +31,7 @@ it('emits ordered crossings only for scroll and one event for every seek', () =>
 it('describes identical frames and overlays across 201 positions, times and traversal orders', () => {
   const positions = Array.from({ length: 201 }, (_, i) => i / 200);
   const describe = (progress: number, time: number) => {
-    const state = { progress, cause: 'scroll', aspect: '16x9', tier: 'cinematic', tierSource: 'default', assetTier: '540', beatAssetOverride: null, motion: 'full', cc: false } as const;
+    const state = { progress, cause: 'scroll', aspect: '16x9', tier: 'cinematic', tierSource: 'default', assetTier: '540', recommendedTier: null, uaLabel: null, beatAssetOverride: null, motion: 'full', cc: false } as const;
     const context: FrameContext = { timeline, state, time, geometry: { stageWidth: 320, stageHeight: 180, dpr: 1 } };
     const systems: FrameSystem<unknown>[] = [describeSequenceFrame, describeOverlayFrame];
     return systems.map(system => system(context));

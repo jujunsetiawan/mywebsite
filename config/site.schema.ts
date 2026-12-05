@@ -39,6 +39,12 @@ export const siteConfigSchema = z.strictObject({
   productionOrigin: origin,
   mediaBase: z.literal('/media'),
   decodedByteCapacity: z.number().int().positive().optional(),
+  capability: z.strictObject({
+    deadlineMs: z.number().int().positive().max(2_147_483_647).optional(),
+    memoryFloorGiB: z.number().positive().optional(),
+    phoneShortEdgePx: z.number().int().positive().optional(),
+    maxMeanMs: z.number().positive().optional(),
+  }).optional(),
   analyticsToken: z.string().trim().min(1, 'must be a non-empty string or null').nullable(),
   contact,
   features: z.strictObject({

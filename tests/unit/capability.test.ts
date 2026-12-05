@@ -1,10 +1,42 @@
 import { expect, it } from 'vitest';
-import { connectMotion, resolveCapability } from '../../src/film/core/capability.ts';
+import * as capability from '../../src/film/core/capability.ts';
+const { connectMotion, resolveCapability } = capability;
 import { createFilmStore, type Motion } from '../../src/film/core/store.ts';
 import { buildTimeline } from '../../src/film/core/timeline.ts';
 import { deriveRanges } from '../../src/film/core/beat-map.ts';
 import { isManifest } from '../../src/film/core/manifest-types.ts';
 import manifest from '../../content/asset-manifest.json';
+
+it.each([
+  [390, 20, {}, 'cinematic', '720'],
+  [700, 1000 / 30, {}, 'cinematic', '1080'],
+  [720, 20, {}, 'cinematic', '1080'],
+  [1440, 20, { deviceMemory: 1 }, 'lite', '1080'],
+  [390, 20, { saveData: true }, 'lite', '720'],
+  [390, 20, { deviceMemory: 0 }, 'cinematic', '720'],
+  [390, 20, { deviceMemory: Infinity }, 'cinematic', '720'],
+  [1440, 34, {}, 'lite', '1080'],
+  [390, null, {}, 'lite', '720'],
+  [1440, NaN, {}, 'lite', '1080'],
+  [1440, -1, {}, 'lite', '1080'],
+] as const)('resolves a %s px stage with mean %s and hints %j', (edge, mean, hints, mode, tier) => {
+  expect(capability.recommendCapability?.(edge, mean, hints)).toMatchObject({ mode, tier });
+});
+
+it('defaults invalid stage policy and falls back to viewport when not laid out', () => {
+  expect(capability.readCapabilityPolicy?.('{"deadlineMs":0}')).toEqual({ deadlineMs: 2500, memoryFloorGiB: 1, phoneShortEdgePx: 700, maxMeanMs: 1000 / 30 });
+  expect(capability.stageShortEdge?.(100, 0, 844, 390)).toBe(390);
+});
+
+it('rejects stage policy values a browser timer cannot represent', () => {
+  expect(capability.readCapabilityPolicy('{"deadlineMs":2147483648,"phoneShortEdgePx":0.5,"memoryFloorGiB":2}'))
+    .toMatchObject({ deadlineMs: 2500, phoneShortEdgePx: 700, memoryFloorGiB: 2 });
+});
+
+it('retains only UA families without using them to select tier', () => {
+  expect(capability.recommendCapability?.(390, 15, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1' }))
+    .toEqual({ mode: 'cinematic', tier: '720', uaLabel: 'Safari / iOS' });
+});
 
 it('returns the fixed placeholder capability without feature detection', () => {
   expect(resolveCapability(manifest))

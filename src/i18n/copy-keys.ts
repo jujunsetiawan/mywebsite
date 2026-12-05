@@ -7,6 +7,8 @@ export const COPY_KEYS = [
   'entry.enter',
   'entry.skip',
   'entry.contact',
+  'entry.tier',
+  'entry.tier-lite-help',
   'chrome.credit',
   'chrome.skip-to-content',
   'chrome.projects',
