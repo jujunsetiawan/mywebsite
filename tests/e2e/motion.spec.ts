@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './windowed-film-fixture.ts';
 import { createHash } from 'node:crypto';
 
 test('follows live OS changes without writing, then honors the explicit choice across reloads', async ({ page }) => {
@@ -16,8 +17,12 @@ test('follows live OS changes without writing, then honors the explicit choice a
   await expect(entry).toHaveText('Motion: reduced');
   await expect(entry).toHaveAttribute('aria-pressed', 'true');
   await expect(entry).toHaveCSS('text-decoration-line', 'underline');
+  const backdrop = page.locator('[data-entry-scene]');
+  const animationCount = () => backdrop.evaluate(el => el.getAnimations({ subtree: true }).length);
+  expect(await animationCount()).toBe(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(entry).toHaveText('Motion: full');
+  await expect.poll(animationCount).toBeGreaterThan(0);
   await expect(chrome).toHaveAttribute('aria-pressed', 'false');
   expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({});
   await entry.click();

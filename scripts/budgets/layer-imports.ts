@@ -287,6 +287,8 @@ export function checkFile(
   if (rules === LAYER_RULES && isWithin(fileRel, 'src') && !CAPABILITY_PROBE_FILES.has(fileRel)) {
     const text = sanitize(code, true);
     for (const { name, index } of capabilityReferences(code)) {
+      if (fileRel === 'src/film/adapters/audio.ts' && name === 'navigator' &&
+          /^navigator\s+as\s+AudioNavigator\s*\)\s*\.\s*audioSession(?![\p{ID_Continue}$\u200c\u200d\\])/u.test(text.slice(index))) continue;
       if (fileRel === 'src/film/adapters/network.ts' && name === 'navigator' &&
           (/^navigator\s*\.\s*onLine\b/.test(text.slice(index)) || /\btypeof\s+$/.test(text.slice(0, index)) && /^navigator\s*===\s*(['"])undefined\1/.test(sanitize(code, false).slice(index)))) continue;
       const line = lineAt(code, index);

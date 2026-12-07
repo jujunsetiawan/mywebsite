@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './windowed-film-fixture.ts';
 import { readFileSync } from 'node:fs';
 const monitorFrames = JSON.parse(readFileSync('public/film-frames/act-three.json', 'utf8')) as { frames: number[][][] };
 

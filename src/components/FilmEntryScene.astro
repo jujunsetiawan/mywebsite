@@ -1,0 +1,65 @@
+---
+// Original vector plates: roof silhouettes and a deterministic grid of lit offices.
+const skyline = [
+  [7, 324, 118], [129, 379, 83], [217, 278, 105], [326, 348, 75], [409, 305, 87],
+  [501, 365, 69], [575, 261, 104], [685, 325, 74], [765, 213, 115], [887, 316, 90],
+  [981, 176, 104], [1091, 290, 93], [1190, 330, 69], [1266, 237, 110], [1382, 340, 52],
+] as const;
+const lights = skyline.flatMap(([x, y, width], b) => Array.from({ length: Math.floor((548 - y) / 19) }, (_, r) =>
+  Array.from({ length: Math.floor((width - 16) / 15) }, (_, c) => (r * 11 + c * 7 + b * 13) % 17 < 6 ? {
+    x: x + 10 + c * 15, y: y + 15 + r * 19, fill: (r + c + b) % 3 === 0 ? '#ebb583' : '#85c3cd',
+    opacity: 0.37 + ((r + c) % 4) * 0.14,
+  } : null))).flat().filter(light => light !== null);
+---
+
+<div class="entry-scene" data-entry-scene aria-hidden="true">
+  <svg class="entry-scene-city" viewBox="0 0 1440 810" preserveAspectRatio="xMaxYMid slice" focusable="false">
+    <defs>
+      <linearGradient id="entry-sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
+        <stop stop-color="#081320" /><stop offset=".58" stop-color="#2a4653" /><stop offset="1" stop-color="#101923" />
+      </linearGradient>
+      <linearGradient id="entry-buildings" x2="0" y2="1" gradientUnits="objectBoundingBox">
+        <stop stop-color="#142937" /><stop offset="1" stop-color="#0a151f" />
+      </linearGradient>
+      <radialGradient id="entry-haze">
+        <stop stop-color="#92d4d1" stop-opacity=".43" /><stop offset="1" stop-color="#5a929d" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="entry-river" x2="0" y2="1" gradientUnits="objectBoundingBox">
+        <stop stop-color="#426471" /><stop offset="1" stop-color="#111d29" />
+      </linearGradient>
+    </defs>
+    <rect width="1440" height="810" fill="url(#entry-sky)" />
+    <ellipse cx="935" cy="350" rx="590" ry="278" fill="url(#entry-haze)" />
+    <path fill="#294450" d="M0 415h54v-41h71v-25h41v-65h29v88h87v-72h45v60h81v-77h40v-34h21v113h55v-49h40v-71h21v87h55v-27h28v-52h38v87h68v-66h78v-46h31v54h28v-27h63v61h60v-83h28v63h78v-84h24v53h69v-29h52v62h98v-60h22v195H0z" />
+    <path fill="url(#entry-river)" d="M0 535h1440v275H0z" />
+    <g fill="url(#entry-buildings)">
+      {skyline.map(([x, y, width], i) => <path d={`M${x} 558V${y + 8}h9v-8h${width - 18}v8h9v${550 - y}z M${x + width * .55} ${y}v-${i % 3 === 0 ? 38 : 10}h2V${y}z`} />)}
+    </g>
+    {lights.map(light => <rect {...light} width="5" height="3" rx="0.5" />)}
+    <path d="M0 548h1440v12H0zM588 584l773-10-32 4-672 11z" fill="#0b1722" />
+    <path d="M564 558h425m29 0h268m-477 37h108m17 0h48m-354 37h85m334-17h19m7 0h61m-460 27h75m184-68h83" fill="none" stroke="#a8d1d1" opacity=".28" stroke-width="2" />
+    <path d="M793 566h69m9 0h48m203 15h89m-382 42h96m-13 11h39m86-26h103m-368-1h19" fill="none" stroke="#e5a375" opacity=".35" stroke-width="2" />
+  </svg>
+  <div class="entry-scene-rain"></div>
+  <svg class="entry-scene-office" viewBox="0 0 1440 810" preserveAspectRatio="xMaxYMid slice" focusable="false">
+    <defs>
+      <linearGradient id="entry-wood" x2="0" y2="1" gradientUnits="objectBoundingBox">
+        <stop stop-color="#493839" /><stop offset="1" stop-color="#171922" />
+      </linearGradient>
+      <radialGradient id="entry-lamp-glow">
+        <stop stop-color="#ffc086" stop-opacity=".27" /><stop offset="1" stop-color="#e89d6c" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+    <path fill="#0b111a" d="M0 0h1440v22L0 83zM0 0h26l66 636H0zm1440 0h-34l-34 646h68zM532 44l13-1 13 596h-16zm474-17h12l-7 665h-16zM0 618l1440-19v211H0z" />
+    <path d="M0 611l1440-19v9L0 622zM1018 23l-7 585h3l8-585z" fill="#425159" opacity=".67" />
+    <path d="M600 810l343-107h497v107z" fill="url(#entry-wood)" />
+    <ellipse cx="1188" cy="734" rx="227" ry="71" fill="url(#entry-lamp-glow)" />
+    <path d="M1219 715h99l12 9h-129z" fill="#111520" /><path d="M1269 719l30-157-73-61" stroke="#131924" stroke-width="12" fill="none" />
+    <circle cx="1299" cy="562" r="8" fill="#897064" />
+    <path d="M1181 516q6-33 45-34 18 2 26 21l-38 42z" fill="#242630" />
+    <path d="M1181 516l33 29 28-28q-11 24-28 33z" fill="#f3b785" />
+    <path d="M1003 745l98-16 78 17-105 21z" fill="#bda59a" opacity=".55" />
+    <path d="M1018 747l79-14m-63 18l69-13m-54 17l69-13" stroke="#4d4142" opacity=".7" />
+    <path d="M1149 711h32l-4 26h-24zm32 4q22-2 10 13l-13 3v-5q15-2 10-7l-8 1z" fill="#25272e" />
+  </svg>
+</div>

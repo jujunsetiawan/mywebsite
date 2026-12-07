@@ -2,7 +2,8 @@
 // disabled (native `required`), no client JS, no hub links yet.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './windowed-film-fixture.ts';
 
 const COPY = {
   id: {

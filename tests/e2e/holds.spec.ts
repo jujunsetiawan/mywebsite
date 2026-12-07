@@ -1,4 +1,5 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
+import { test } from './windowed-film-fixture.ts';
 
 const viewports = [
   { width: 390, height: 844 },

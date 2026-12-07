@@ -42,7 +42,7 @@ const labels = {
   </nav>
   <nav class="film-tools" aria-label={await t('film.controls', lang)} data-i18n-attr="aria-label:film.controls">
     {(['mute', 'cc', 'fullscreen', 'motion'] as const).map((key) => (
-      <button class="film-control" type="button" data-chrome={key} aria-disabled={key === 'cc' || key === 'motion' ? undefined : 'true'} aria-pressed="false" data-i18n={key === 'motion' ? undefined : `film.${key}`} data-i18n-motion={key === 'motion' ? 'film.motion;film.motion-reduced' : undefined}>{labels[key]}</button>
+      <button class="film-control" type="button" data-chrome={key} aria-disabled={key === 'mute' ? 'true' : undefined} aria-pressed="false" data-i18n={key === 'motion' ? undefined : `film.${key}`} data-i18n-motion={key === 'motion' ? 'film.motion;film.motion-reduced' : undefined}>{labels[key]}</button>
     ))}
     <button class="film-control" type="button" data-chrome="tier" aria-pressed="false" aria-label={labels.tier} data-i18n-attr="aria-label:film.tier"><span data-tier-option="cinematic">Cinematic</span> / <span data-tier-option="lite">Lite</span></button>
     <span class="film-language" role="group" aria-label={labels.language} data-i18n-attr="aria-label:film.language">

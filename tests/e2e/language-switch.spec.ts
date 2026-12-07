@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './windowed-film-fixture.ts';
 import { useLegacyFilm } from './legacy-film-fixture.ts';
 
 async function showTools(page: Page) {
@@ -9,7 +10,18 @@ async function showTools(page: Page) {
 test('updates the active motion label in the reflow Menu without changing the mode', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => Object.assign(window, { AudioContext: class extends EventTarget {
+    resume() { return new Promise<void>(() => {}); }
+    async close() {}
+  } }));
   await page.goto('/id/');
+  const sound = page.locator('[data-entry-sound]');
+  const soundStatus = page.locator('[data-entry-sound-status]');
+  await expect(soundStatus).toHaveText('Aktifkan suara latar untuk mendengarkannya di menu ini.');
+  await sound.click();
+  await expect(sound).toHaveAttribute('aria-pressed', 'true');
+  await sound.click();
+  await expect(soundStatus).toHaveText('Suara dimatikan.');
   await page.locator('[data-entry-start]').click();
   await showTools(page);
   const motion = page.locator('[data-hold-panel="menu"] [data-chrome="motion"]');
@@ -25,6 +37,9 @@ test('updates the active motion label in the reflow Menu without changing the mo
   await expect(motion).toHaveText('Motion: reduced');
   await expect(motion).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-entry-motion]')).toHaveText('Motion: reduced');
+  await expect(sound).toHaveText('Ambient sound');
+  await expect(sound).toHaveAttribute('aria-pressed', 'false');
+  await expect(soundStatus).toHaveText('Sound muted.');
 });
 
 async function prepareSubmission(page: Page) {
@@ -229,7 +244,9 @@ test('failed and malformed resources leave the page unchanged and can be retried
 });
 
 test('rejects a resource with a malformed canonical URL before updating the DOM', async ({ page }) => {
+  let attempts = 0;
   await page.route('**/film-copy/en.json', async route => {
+    if (++attempts > 1) return route.continue();
     const response = await route.fetch();
     const copy = await response.json();
     copy['seo.canonical'] = 'not-a-canonical-url';
@@ -239,10 +256,18 @@ test('rejects a resource with a malformed canonical URL before updating the DOM'
   await page.locator('[data-entry-start]').click();
   await showTools(page);
   const heading = await page.locator('[data-i18n="entry.title"]').textContent();
-  await page.locator('[data-film-language="en"]').click();
-  await page.waitForResponse('**/film-copy/en.json');
+  await Promise.all([
+    page.waitForResponse('**/film-copy/en.json'),
+    page.locator('[data-film-language="en"]').click(),
+  ]);
   await expect(page.locator('html')).toHaveAttribute('lang', 'id');
   await expect(page.locator('[data-i18n="entry.title"]')).toHaveText(heading!);
+  await expect(async () => {
+    await page.locator('[data-film-language="en"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en', { timeout: 500 });
+  }).toPass({ timeout: 5000 });
+  expect(attempts).toBe(2);
+  await expect(page.locator('[data-i18n="entry.title"]')).toHaveText('Tonight, you are Jun.');
 });
 
 test('a late translation cannot undo a newer language choice', async ({ page }) => {

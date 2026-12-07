@@ -17,6 +17,7 @@ export async function filmResources(lang: Locale): Promise<Record<string, string
   const site = loadSiteConfig();
   const keys = [
     'entry.eyebrow', 'entry.title', 'entry.instruction', 'entry.enter', 'entry.skip', 'entry.tier', 'entry.tier-lite-help',
+    'entry.sound', 'entry.sound-default', 'entry.sound-off', 'entry.sound-pending', 'entry.sound-on', 'entry.sound-unavailable',
     'chrome.credit', 'chrome.skip-to-content', 'chrome.projects', 'chrome.skip-story',
     'chrome.awards', 'chrome.footer-label', 'chrome.privacy', 'chrome.lang-switch-label',
     'film.chapter-start', 'film.chapter-alone', 'film.chapter-tense', 'film.chapter-success',

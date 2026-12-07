@@ -132,6 +132,17 @@ it.each(['navigator.userAgent', 'window.navigator.deviceMemory', 'view?.matchMed
   expect(checkFile('src/film/island.ts', code)).toHaveLength(1);
 });
 
+it('allows only the audio playback hint in the audio adapter', () => {
+  const file = 'src/film/adapters/audio.ts';
+  expect(checkFile(file, 'const session = (view.navigator as AudioNavigator).audioSession;')).toEqual([]);
+  expect(checkFile(file, 'view.navigator.deviceMemory')).toHaveLength(1);
+  expect(checkFile(file, '(view.navigator as AudioNavigator).audioSessionOther')).toHaveLength(1);
+  for (const suffix of ['$', 'é', '\\u0041', '\u200d']) {
+    expect(checkFile(file, `(view.navigator as AudioNavigator).audioSession${suffix}`)).toHaveLength(1);
+  }
+  expect(checkFile('src/film/island.ts', '(view.navigator as AudioNavigator).audioSession')).toHaveLength(1);
+});
+
 it('only permits the network adapter’s connectivity read', () => {
   expect(checkFile('src/film/adapters/network.ts', 'navigator.onLine')).toEqual([]);
   expect(checkFile('src/film/adapters/network.ts', 'navigator.userAgent')).toHaveLength(1);

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './windowed-film-fixture.ts';
 import { captionPages } from '../../src/content/caption-pages.ts';
 
 async function enableCaptions(page: Page, lang: string) {

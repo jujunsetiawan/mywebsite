@@ -14,6 +14,8 @@ import type { FilmCopy } from './adapters/language-switch.ts';
 import { publishTransitions } from './adapters/transitions.ts';
 import { browserFilmStorage } from './adapters/storage.ts';
 import { browserMotionPreference } from './adapters/motion-preference.ts';
+import { browserEntryAudio } from './adapters/audio.ts';
+import { mountFullscreen } from './adapters/fullscreen.ts';
 import { browserCapabilityHints, compactLayoutQuery, runCapabilityBenchmark } from './adapters/capability-browser.ts';
 import { isBeatMap, totalWeight, type BeatMap } from './core/beat-map.ts';
 import { selectAsset } from './core/assets.ts';
@@ -91,6 +93,7 @@ export function mountIsland(root: Document) {
     let requestFailed = false;
     let litePlaceholder = false;
     let disposed = false;
+    let audio: ReturnType<typeof browserEntryAudio> | undefined;
     const benchmarkLifetime = new AbortController();
     let hud: { destroy(): void; scrubPaint(progress: number, now: number): void; pauseScrub(): void } | null = null;
     const mediaEnabled = assets.mediaVersion !== 'placeholder-v1';
@@ -123,7 +126,9 @@ export function mountIsland(root: Document) {
       }
     };
     view.addEventListener('pagehide', event => {
+      audio?.setVisible(false);
       if (event.persisted) return;
+      audio?.destroy();
       disposed = true;
       benchmarkLifetime.abort();
       if (animation) view.cancelAnimationFrame(animation);
@@ -365,6 +370,7 @@ export function mountIsland(root: Document) {
       render(state);
       schedule();
     });
+    const fullscreen = mountFullscreen(root, benchmarkLifetime.signal);
     const measureAspect = () => store.setAspect(stageAspect(host.clientWidth, host.clientHeight));
     measureAspect();
     const scroll = mountScrollAdapter(root, {
@@ -460,12 +466,30 @@ export function mountIsland(root: Document) {
         if (current.parentElement === root.body) break;
       }
       const dismiss = () => {
+        audio?.dismiss();
         inertBackground.forEach(element => element.removeAttribute('inert'));
         entry.hidden = true;
         entry.removeAttribute('aria-modal');
       };
       const startContainer = entry.querySelector<HTMLElement>('[data-entry-start-container]');
       if (startContainer) startContainer.hidden = false;
+      const soundContainer = entry.querySelector<HTMLElement>('[data-entry-sound-container]');
+      const sound = entry.querySelector<HTMLButtonElement>('[data-entry-sound]');
+      const soundStatus = entry.querySelector<HTMLElement>('[data-entry-sound-status]');
+      audio = browserEntryAudio(view, state => {
+        sound?.setAttribute('aria-pressed', String(state === 'on' || state === 'pending'));
+        if (soundStatus) {
+          const key = `entry.sound-${state}`;
+          soundStatus.dataset.i18n = key;
+          soundStatus.textContent = copy?.[key] ?? '';
+        }
+      }, !root.hidden);
+      sound?.addEventListener('click', () => audio?.toggle());
+      if (soundContainer) soundContainer.hidden = false;
+      if (soundStatus) soundStatus.hidden = false;
+      const updateAudioVisibility = () => audio?.setVisible(!root.hidden);
+      root.addEventListener('visibilitychange', updateAudioVisibility, { signal: benchmarkLifetime.signal });
+      view.addEventListener('pageshow', updateAudioVisibility, { signal: benchmarkLifetime.signal });
       const motionContainer = entry.querySelector<HTMLElement>('[data-entry-motion-container]');
       if (motionContainer) motionContainer.hidden = false;
       const pair = entry.querySelector<HTMLElement>('[data-entry-tier-pair]');
@@ -488,7 +512,7 @@ export function mountIsland(root: Document) {
       }
       entry.addEventListener('keydown', event => {
         if (event.key !== 'Tab') return;
-        const controls = Array.from(entry.querySelectorAll<HTMLElement>('#entry-title, [data-entry-start], [data-entry-tier], [data-entry-motion], [data-entry-skip], [data-entry-contact]'));
+        const controls = Array.from(entry.querySelectorAll<HTMLElement>('#entry-title, [data-entry-start], [data-entry-sound], [data-entry-tier], [data-entry-motion], [data-entry-skip], [data-entry-contact]'));
         const index = controls.indexOf(root.activeElement as HTMLElement);
         const next = event.shiftKey ? (index <= 0 ? controls.length - 1 : index - 1) : (index + 1) % controls.length;
         if (controls[next]) {
@@ -510,6 +534,8 @@ export function mountIsland(root: Document) {
         schedule();
       };
       entry.querySelector<HTMLButtonElement>('[data-entry-start]')?.addEventListener('click', () => {
+        audio?.start();
+        fullscreen.enter();
         activate();
         scroll.scrollToProgress(0);
         store.setProgress(0, 'boot');

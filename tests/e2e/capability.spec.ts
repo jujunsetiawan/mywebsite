@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './windowed-film-fixture.ts';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -123,6 +124,8 @@ for (const sample of ['corrupt', 'invalid-manifest', 'valid'] as const) test(`En
   await page.goto('/id/');
   await expect(page.locator('[data-entry-tier="lite"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-entry-tier-help]')).toBeVisible();
+  const scene = page.locator('[data-entry-scene]');
+  await expect.poll(() => scene.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(1);
   if (sample === 'invalid-manifest') expect(paths).toEqual([]);
   await page.locator('[data-entry-tier="lite"]').click();
   await expect(page.locator('[data-entry-tier-help]')).toBeHidden();
