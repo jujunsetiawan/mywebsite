@@ -44,6 +44,10 @@ export function createMediaPlayer(options: Options) {
   let decodedBytes = 0, reserved = 0, generation = 0, destroyed = false;
   let targetKey = '', prepared: DisplayFrame | null = null, committed: DisplayFrame | null = null;
   const stillPins = new Set<string>();
+  const warming = new Map<string, Promise<unknown>>();
+  let windowEpoch = 0;
+  let windowPaths = new Set<string>();
+  let windowFallbackIds = new Set<string>();
   let requests = 0, responseBytes = 0;
   const requestedUrls = new Set<string>();
   const spaceWaiters = new Set<() => void>();
@@ -102,7 +106,8 @@ export function createMediaPlayer(options: Options) {
   const evict = (needed: number) => {
     const entries = [...cache.entries()].filter(([key, value]) => !stillPins.has(key) && value !== prepared && value !== committed);
     const distance = (frame: DisplayFrame) => Math.min(...(offsets.get(frame.shot) ?? [0]).map(start => Math.abs(start + frame.frame - targetPosition)));
-    entries.sort((a, b) => distance(b[1]) - distance(a[1]));
+    const isFallback = (frame: DisplayFrame) => Number((frame.plate || !!frame.layers) && windowFallbackIds.has(frame.shot));
+    entries.sort((a, b) => isFallback(a[1]) - isFallback(b[1]) || distance(b[1]) - distance(a[1]));
     for (const [key, value] of entries) {
       if (decodedBytes + reserved + needed <= capacity) break;
       release(key, value);
@@ -152,7 +157,7 @@ export function createMediaPlayer(options: Options) {
   }
   const unreserve = (bytes: number) => { reserved -= bytes; report(); wake(); };
   async function prepare(key: string, current: () => boolean, dimensions: { width: number; height: number },
-    source: () => ArrayBuffer, info: Omit<DisplayFrame, 'bitmap'>, invalid: () => void, waitForSpace = false) {
+    source: () => ArrayBuffer, info: Omit<DisplayFrame, 'bitmap'>, invalid: () => void, waitForSpace = false, foreground = true) {
     const bytes = dimensions.width * dimensions.height * 4;
     if (!await reserve(bytes, current, waitForSpace)) return null;
     try {
@@ -164,11 +169,11 @@ export function createMediaPlayer(options: Options) {
         return null;
       }
       const previous = cache.get(key);
-      if (previous) { bitmap.close(); if (!stillPins.has(key)) prepared = previous; return previous; }
+      if (previous) { bitmap.close(); if (foreground && !stillPins.has(key)) prepared = previous; return previous; }
       const result = { ...info, bitmap };
       cache.set(key, result);
       decodedBytes += bytes;
-      if (!stillPins.has(key)) prepared = result;
+      if (foreground && !stillPins.has(key)) prepared = result;
       return result;
     } catch {
       if (current()) invalid();
@@ -207,7 +212,7 @@ export function createMediaPlayer(options: Options) {
   const plateDimensions = (shot: MediaShot) => shot.aspects.find(v => v.aspect === aspect)?.tiers.find(v => v.tier === '540');
   async function requestPlate(target: Target, { temporary = false, onUpdate }: {
     temporary?: boolean; onUpdate?: (plate: DisplayFrame) => void;
-  } = {}, groupCurrent?: () => boolean) {
+  } = {}, groupCurrent?: () => boolean, warm = false) {
     if (destroyed) return null;
     const { shot } = target;
     const { key: frameKey, current } = groupCurrent ? { key: '', current: groupCurrent } : begin(target);
@@ -241,27 +246,28 @@ export function createMediaPlayer(options: Options) {
         return;
       }
     };
-    void loadAnchor().catch(() => {});
+    if (!warm) void loadAnchor().catch(() => {});
     if (plate) { if (!groupCurrent) prepared = plate; return plate; }
     const bytes = load(plates, url, readBytes);
     try {
       const source = await bytes;
       plate = await prepare(key, currentPlate, dimensions, () => source,
-        { get quad() { return quad; }, shot: shot.id, frame: 0, aspect, tier, plate: true }, () => invalidate(plates, url, bytes), target.waitForSpace);
+        { get quad() { return quad; }, shot: shot.id, frame: 0, aspect, tier, plate: true }, () => invalidate(plates, url, bytes), target.waitForSpace, !warm);
       // Metadata can settle between prepare's paintable result and this continuation.
-      if (plate && currentPlate()) plate.quad = quad;
+      if (plate && !warm && currentPlate()) plate.quad = quad;
       return plate;
     } catch { return null; }
   }
   const cancel = () => { generation++; targetKey = ''; stillPins.clear(); prepared = null; wake(); };
-  async function requestLayers(shot: MediaShot, stack: readonly LiteLayer[]): Promise<DisplayFrame | null> {
+  const layerKey = (stack: readonly LiteLayer[]) => `lite/${aspect}/${tier}/${stack.map(layer => layer.url).join('|')}`;
+  async function requestLayers(shot: MediaShot, stack: readonly LiteLayer[], warmCurrent?: () => boolean): Promise<DisplayFrame | null> {
     if (destroyed || !stack.length) return null;
-    const key = `lite/${aspect}/${tier}/${stack.map(layer => layer.url).join('|')}`;
+    const key = layerKey(stack);
     const epoch = generation;
     const variant = { aspect, tier };
-    const current = () => !destroyed && epoch === generation;
+    const current = warmCurrent ?? (() => !destroyed && epoch === generation);
     const cached = cache.get(key);
-    if (cached) { prepared = cached; return cached; }
+    if (cached) { if (!warmCurrent) prepared = cached; return cached; }
     const dimensions = plateDimensions(shot);
     const prefix = `${version}/${shot.id}/${aspect}/`;
     if (!dimensions || stack.some(layer => !layer.url.startsWith(prefix) || !/^lite-[a-z0-9-]+\.png$/.test(layer.url.slice(prefix.length)))) return null;
@@ -279,7 +285,7 @@ export function createMediaPlayer(options: Options) {
         }
         return { source, invalid };
       }));
-      if (!await reserve(bytes, current, true)) return null;
+      if (!await reserve(bytes, current, !warmCurrent)) return null;
       const layers: NonNullable<DisplayFrame['layers']> = [];
       let published = false;
       try {
@@ -293,11 +299,11 @@ export function createMediaPlayer(options: Options) {
         }
         if (!current()) return null;
         const previous = cache.get(key);
-        if (previous) { prepared = previous; return previous; }
+        if (previous) { if (!warmCurrent) prepared = previous; return previous; }
         const result = { ...variant, bitmap: layers[0]!.bitmap, layers, quad: null, shot: shot.id, frame: 0, plate: false };
         cache.set(key, result);
         decodedBytes += bytes;
-        prepared = result;
+        if (!warmCurrent) prepared = result;
         published = true;
         return result;
       } finally {
@@ -339,6 +345,30 @@ export function createMediaPlayer(options: Options) {
   }
   return {
     request, requestPlate, requestStills, requestLayers,
+    async requestFallback(shot: MediaShot, stack: readonly LiteLayer[], onUpdate: (plate: DisplayFrame) => void) {
+      const cached = cache.get(layerKey(stack));
+      if (cached) { prepared = cached; return cached; }
+      const epoch = generation;
+      let selected = false;
+      // Anchor metadata can arrive after the still has won the race.
+      const current = () => !destroyed && epoch === generation;
+      const layer = requestLayers(shot, stack, () => current() && !selected);
+      const still = (async () => {
+        await warming.get(`${windowEpoch}/${plateKey(shot.id)}`);
+        return current() && !selected ? requestPlate({ shot, frame: 0, waitForSpace: true }, { onUpdate }, current) : null;
+      })();
+      try {
+        const picture = await Promise.any([layer, still].map(async work => {
+          const frame = await work;
+          if (!frame || !current()) throw new Error('Fallback unavailable');
+          return frame;
+        }));
+        if (!current()) return null;
+        selected = true;
+        prepared = picture;
+        return picture;
+      } catch { return null; }
+    },
     async preloadStills(shots: readonly MediaShot[]) {
       if (destroyed) return;
       await Promise.allSettled(shots.flatMap(shot => {
@@ -351,6 +381,7 @@ export function createMediaPlayer(options: Options) {
     setVariant(nextAspect: Aspect, nextTier: MediaTier) {
       if (aspect === nextAspect && tier === nextTier) return false;
       aspect = nextAspect; tier = nextTier;
+      windowEpoch++;
       cancel(); prepared = null;
       releaseOtherVariants();
       wake();
@@ -366,6 +397,36 @@ export function createMediaPlayer(options: Options) {
       if (destroyed) return;
       const jobs: Promise<unknown>[] = [];
       const byId = new Map(available.filter((shot): shot is MediaShot => 'act' in shot && 'chunkCount' in shot && 'aspects' in shot).map(shot => [shot.id, shot]));
+      const epoch = windowEpoch;
+      windowPaths = new Set(plan.plates);
+      windowFallbackIds = new Set([...byId.values()].filter(shot => windowPaths.has(shot.plates[aspect])).map(shot => shot.id));
+      const warm = (key: string, start: () => Promise<unknown>) => {
+        if (cache.has(key)) return;
+        const jobKey = `${epoch}/${key}`;
+        let job = warming.get(jobKey);
+        if (!job) {
+          job = start().finally(() => warming.delete(jobKey));
+          warming.set(jobKey, job);
+        }
+        jobs.push(job);
+      };
+      for (const path of plan.plates) {
+        if (path.startsWith(`${version}/`) && !path.includes('..')) jobs.push(load(plates, `/media/${path}`, readBytes));
+      }
+      const currentWindow = (path: string) => () => !destroyed && epoch === windowEpoch && windowPaths.has(path);
+      for (const id of plan.fallbackShots ?? []) {
+        const shot = byId.get(id);
+        const stack = shot?.liteLayers?.[aspect];
+        if (!shot || !stack?.length) continue;
+        warm(layerKey(stack),
+          () => requestLayers(shot, stack, currentWindow(shot.plates[aspect])));
+      }
+      // Older callers can supply just URLs. Warm each distinct standalone plate once.
+      const remaining = new Set(plan.plates);
+      for (const shot of byId.values()) {
+        const path = shot.plates[aspect];
+        if (remaining.delete(path)) warm(plateKey(shot.id), () => requestPlate({ shot, frame: 0 }, {}, currentWindow(path), true));
+      }
       for (const id of plan.shots) {
         const shot = byId.get(id);
         if (shot) jobs.push(load(data, metadataUrl(shot), readJson));
@@ -375,9 +436,6 @@ export function createMediaPlayer(options: Options) {
         if (!shot) continue;
         const variant = shot.aspects.find(v => v.aspect === aspect)?.tiers.find(v => v.tier === tier);
         if (variant && integer(chunk) && chunk < shot.chunkCount) jobs.push(load(chunks, chunkUrl(shot, chunk), readBytes));
-      }
-      for (const path of plan.plates) {
-        if (path.startsWith(`${version}/`) && !path.includes('..')) jobs.push(load(plates, `/media/${path}`, readBytes));
       }
       await Promise.allSettled(jobs);
     },

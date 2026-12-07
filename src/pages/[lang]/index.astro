@@ -9,6 +9,7 @@ import AwardList from '../../components/AwardList.astro';
 import ContactChannels from '../../components/ContactChannels.astro';
 import FilmChrome from '../../components/FilmChrome.astro';
 import FilmEntryScene from '../../components/FilmEntryScene.astro';
+import FilmStartupPoster from '../../components/FilmStartupPoster.astro';
 import FilmText from '../../components/FilmText.astro';
 import { LOCALES, type Locale } from '../../content/schemas.ts';
 import { loadHomeContent } from '../../content/home.ts';
@@ -82,11 +83,12 @@ const initialCopy = JSON.stringify(await filmResources(lang)).replaceAll('<', '\
     data-beat-map={JSON.stringify(film.map)}
     data-manifest={JSON.stringify(film.manifest)}
     data-decoded-byte-capacity={site.decodedByteCapacity ?? 67108864}
+    data-asset-not-ready-timeout-ms={site.assetNotReadyTimeoutMs}
     data-capability-policy={JSON.stringify(site.capability ?? {})}
     data-monitor-text={film.cues.find(cue => cue.key === 'film.mirror.three')?.text[lang]}
     data-i18n-attr="data-monitor-text:film.mirror.three"
     aria-hidden="true"
-  ><canvas aria-hidden="true"></canvas></div>
+  ><FilmStartupPoster /><canvas aria-hidden="true"></canvas></div>
   <div class="film-scroll-spacer" data-film-spacer aria-hidden="true"></div>
   <script>
     import { mountIsland } from '../../film/island.ts';

@@ -39,6 +39,7 @@ export const siteConfigSchema = z.strictObject({
   productionOrigin: origin,
   mediaBase: z.literal('/media'),
   decodedByteCapacity: z.number().int().positive().optional(),
+  assetNotReadyTimeoutMs: z.number().int().positive().optional(),
   capability: z.strictObject({
     deadlineMs: z.number().int().positive().max(2_147_483_647).optional(),
     memoryFloorGiB: z.number().positive().optional(),

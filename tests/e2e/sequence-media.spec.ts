@@ -381,8 +381,6 @@ for (const [aspect, mode, handoff] of [
         await expect.poll(async () => (await pixel())[1]).toBeGreaterThan(220);
         await expect(canvas).not.toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
         const full = await pixel();
-        const reports = async () => Number(await stage.getAttribute('data-test-media-reports'));
-        const before = await reports();
         const transform = await canvas.evaluate(el => {
           document.querySelector<HTMLButtonElement>('[data-chrome="motion"]')!.click();
           return getComputedStyle(el).transform;
@@ -390,8 +388,7 @@ for (const [aspect, mode, handoff] of [
         expect(transform).toBe('matrix(1, 0, 0, 1, 0, 0)');
         await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
         await expect.poll(() => requests.some(path => path.includes('/act-two/') && path.endsWith('/plate.avif'))).toBe(true);
-        // The outgoing plate reserves its bytes and finishes decoding while the incoming fetch is blocked.
-        await expect.poll(reports).toBeGreaterThanOrEqual(before + 2);
+        // The incoming fetch is blocked; the outgoing plate may already be warm.
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         expect(await pixel()).toEqual(full);
         releasePlate();
@@ -453,9 +450,35 @@ for (const [aspect, mode, handoff] of [
   });
 }
 
+test('uses the configured startup timeout without a scroll gesture', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const pngs = await litePngs(page, '16x9');
+  await page.route('**/id/', async route => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace(/ data-asset-not-ready-timeout-ms="[^"]*"/, '');
+    await route.fulfill({ response, body: fixedTierMarkup(html).replace('data-film-stage', 'data-film-stage data-asset-not-ready-timeout-ms="1200"') });
+  });
+  await page.route('**/media/**', route => {
+    const layer = /\/lite-([a-z]+)\.png$/.exec(route.request().url())?.[1] as keyof typeof pngs | undefined;
+    return layer ? route.fulfill({ body: pngs[layer], contentType: 'image/png' }) : route.fulfill({ status: 503 });
+  });
+  await page.goto('/id/');
+  await page.locator('[data-entry-start]').click();
+  const started = Date.now();
+  const poster = page.locator('[data-film-startup-poster]');
+  await expect(poster).toBeVisible();
+  await expect(poster).toBeHidden({ timeout: 3000 });
+  expect(Date.now() - started).toBeGreaterThan(750);
+  await expect.poll(async () => (await center(page))[1]).toBeGreaterThan(220);
+  await expect(page.locator('[data-film-stage]')).toHaveAttribute('data-film-progress', '0');
+});
+
 test('streams synthetic packed AVIF only after entry and restores pixels after reversing', async ({ page, browserName }) => {
+  test.setTimeout(60_000);
   await requireAvifBitmap(page, browserName);
   await page.setViewportSize({ width: 1440, height: 900 });
+  const pngs = await litePngs(page, '16x9');
   const dir = mkdtempSync(join(tmpdir(), 'film-avif-'));
   try {
     // Five high-contrast bars encode the frame index directly in the AVIF pixels.
@@ -507,6 +530,8 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
     let fifthChunkRequests = 0;
     let releaseFifth!: () => void;
     const fifthGate = new Promise<void>(resolve => { releaseFifth = resolve; });
+    let releaseStartup!: () => void;
+    const startupGate = new Promise<void>(resolve => { releaseStartup = resolve; });
     let releaseRetry!: () => void;
     const retryGate = new Promise<void>(resolve => { releaseRetry = resolve; });
     await page.addInitScript(() => {
@@ -528,6 +553,10 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
     });
     await page.route('**/media/**', async route => {
       const url = new URL(route.request().url()); requests.push(url.pathname);
+      if (!url.pathname.includes('/frames/')) await startupGate;
+      if (url.pathname.endsWith('/plate.avif')) return route.fulfill({ body: frames[1]!, contentType: 'image/avif' });
+      const layer = /\/lite-([a-z]+)\.png$/.exec(url.pathname)?.[1] as keyof typeof pngs | undefined;
+      if (layer) return route.fulfill({ body: pngs[layer], contentType: 'image/png' });
       if (url.pathname.includes('/act-two/16x9/540/chunk-0000.bin')) {
         if (++failedChunkAttempts === 1) { await route.fulfill({ status: 503, body: 'temporary media failure' }); return; }
         if (failedChunkAttempts === 2) await retryGate;
@@ -552,6 +581,9 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
     expect(errors).toEqual([]);
     expect(requests).toEqual([]);
     await page.locator('[data-entry-start]').click();
+    const poster = page.locator('[data-film-startup-poster]');
+    await expect(poster).toBeVisible();
+    releaseStartup();
     const pixel = () => page.locator('[data-film-stage] canvas').evaluate((canvas: HTMLCanvasElement) => Array.from(canvas.getContext('2d')!.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data));
     const frameId = () => page.locator('[data-film-stage] canvas').evaluate((canvas: HTMLCanvasElement) => {
       const scale = Math.max(canvas.width / 960, canvas.height / 540);
@@ -564,6 +596,7 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
     });
     await expect.poll(async () => (await pixel())[0]).toBeGreaterThan(150);
     await expect.poll(frameId).toBe(0);
+    await expect(poster).toBeHidden();
     await expect.poll(() => failedChunkAttempts).toBe(1);
     await page.evaluate(() => (window as any).__setHidden(true));
     const pausedDraws = await page.evaluate(() => (window as any).__draws);
@@ -573,18 +606,6 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
     await expect.poll(() => page.evaluate(() => (window as any).__draws)).toBeGreaterThan(pausedDraws);
     const first = await pixel();
     const stage = page.locator('[data-film-stage]');
-    await stage.evaluate(el => el.dispatchEvent(new CustomEvent('filmseek', { detail: 'II.1' })));
-    await expect.poll(() => failedChunkAttempts).toBe(2);
-    expect(await pixel()).toEqual(first);
-    releaseRetry();
-    await expect.poll(async () => (await pixel())[2]).toBeGreaterThan(150);
-    await expect.poll(frameId).toBe(1);
-    expect(failedChunkAttempts).toBe(2);
-    await expect(page.locator('.terminal-screen')).toBeVisible();
-    await stage.evaluate(el => el.dispatchEvent(new CustomEvent('filmseek', { detail: 'I.1' })));
-    await expect.poll(pixel).toEqual(first);
-    await expect.poll(frameId).toBe(0);
-    await expect(page.locator('.terminal-screen')).toBeHidden();
     const seekProgress = async (progress: number) => {
       await page.evaluate(value => {
         const spacer = document.querySelector<HTMLElement>('[data-film-spacer]')!;
@@ -592,6 +613,23 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
         window.scrollTo(0, start + (spacer.offsetHeight - innerHeight) * value);
       }, progress);
     };
+    const secondStart = beatMap.beats.find((beat: { id: string }) => beat.id === 'II.1').start;
+    await seekProgress(secondStart + 0.001);
+    await expect.poll(() => failedChunkAttempts).toBe(2);
+    await expect(stage).toHaveAttribute('data-film-cause', 'clamp');
+    expect(Number(await stage.getAttribute('data-film-progress'))).toBeLessThan(secondStart);
+    expect(await pixel()).toEqual(first);
+    releaseRetry();
+    await expect.poll(async () => (await pixel())[2]).toBeGreaterThan(150);
+    await expect.poll(frameId).toBe(1);
+    await expect(stage).toHaveAttribute('data-film-settled', 'true');
+    expect(Number(await stage.getAttribute('data-film-progress'))).toBeGreaterThan(secondStart);
+    expect(failedChunkAttempts).toBe(2);
+    await expect(page.locator('.terminal-screen')).toBeVisible();
+    await stage.evaluate(el => el.dispatchEvent(new CustomEvent('filmseek', { detail: 'I.1' })));
+    await expect.poll(pixel).toEqual(first);
+    await expect.poll(frameId).toBe(0);
+    await expect(page.locator('.terminal-screen')).toBeHidden();
     await seekProgress(10.2 / 24 / 8);
     await expect.poll(frameId).toBe(10);
     await expect.poll(() => invalidMetadataAttempts).toBe(1);
@@ -612,13 +650,28 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
     await stage.evaluate(el => el.dispatchEvent(new CustomEvent('filmseek', { detail: 'V.1' })));
     await stage.evaluate(el => el.dispatchEvent(new CustomEvent('filmseek', { detail: 'I.1' })));
     await expect.poll(frameId).toBe(0);
+    const fifthStart = beatMap.beats.find((beat: { id: string }) => beat.id === 'V.1').start;
+    await seekProgress(fifthStart + 0.01);
+    await expect.poll(async () => Number(await stage.getAttribute('data-film-progress'))).toBeGreaterThan(fifthStart - 0.03);
+    await expect(stage).toHaveAttribute('data-film-cause', 'clamp');
+    expect(Number(await stage.getAttribute('data-film-progress'))).toBeLessThan(fifthStart);
+    expect(await page.evaluate(() => scrollY / (document.querySelector<HTMLElement>('[data-film-spacer]')!.offsetHeight - innerHeight))).toBeGreaterThan(fifthStart);
+    const beforeFallback = await frameId();
+    const priorDraws = await page.evaluate(() => (window as any).__draws);
+    await expect.poll(() => page.evaluate(() => (window as any).__draws)).toBeGreaterThan(priorDraws);
+    expect(await frameId()).toBe(beforeFallback);
+    await expect.poll(async () => Number(await stage.getAttribute('data-film-progress')), { timeout: 6500 }).toBeGreaterThan(fifthStart);
+    await expect.poll(async () => (await pixel())[1]).toBeGreaterThan(220);
+    await expect(page.locator('html')).toHaveAttribute('data-tier', 'cinematic');
+    await stage.evaluate(el => el.dispatchEvent(new CustomEvent('filmseek', { detail: 'I.1' })));
+    await expect.poll(frameId).toBe(0);
     const lateChunk = page.waitForResponse(response => response.url().includes('/act-five/16x9/540/chunk-0000.bin'));
     releaseFifth();
     await lateChunk;
     await page.waitForTimeout(250);
     expect(await frameId()).toBe(0);
     await stage.evaluate(el => el.dispatchEvent(new CustomEvent('filmseek', { detail: 'V.1' })));
-    await expect.poll(frameId).toBe(3);
+    await expect.poll(async () => (await pixel())[1]).toBeGreaterThan(220); // Beat override survives leaving and revisiting it.
     await seekProgress(15.2 / 24 / 8);
     await expect.poll(frameId).toBe(15);
     await seekProgress(10.2 / 24 / 8);
@@ -636,7 +689,9 @@ test('streams synthetic packed AVIF only after entry and restores pixels after r
     expect(requests.some(url => url.endsWith('/chunk-0000.bin'))).toBe(true);
     expect(requests.every(url => !url.includes('frame-'))).toBe(true);
     expect(requests.every(url => url.includes('16x9'))).toBe(true);
-    expect(requests.length).toBeLessThanOrEqual(counts['16x9/540']!);
+    // Manifest counts distinct objects; the fixture deliberately injects three failures and retries.
+    expect(new Set(requests).size).toBeLessThanOrEqual(counts['16x9/540']!);
+    expect(requests.length - new Set(requests).size).toBe(3);
     expect(requests.length).toBeLessThanOrEqual(150);
     const memory = await page.evaluate(() => ({ peak: (window as any).__peakDecoded, limit: Number(document.querySelector<HTMLElement>('[data-film-stage]')!.dataset.decodedByteCapacity) }));
     expect(memory.peak).toBeGreaterThan(0);

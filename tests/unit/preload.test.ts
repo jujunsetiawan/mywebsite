@@ -20,6 +20,7 @@ describe('preload plan', () => {
       shots: ['one', 'two', 'three'],
       chunks: [{ shot: 'one', chunk: 0 }],
       plates: ['v1/one/plate.avif', 'v1/two/plate.avif'],
+      fallbackShots: ['one', 'two'],
     });
   });
 
@@ -58,14 +59,17 @@ describe('preload plan', () => {
       { id: 'I.1', start: 0, end: 0.5, shotIds: ['one'] },
       { id: 'II.1', start: 0.5, end: 1, shotIds: ['three'] },
     ] } as any, { schemaVersion: 1, mediaVersion: 'v1', assetTier: 'placeholder', shots: available } as any)!;
-    const fetcher = vi.fn(async (_url: string) => new Response('{}'));
+    let releasePlate!: (response: Response) => void;
+    const stalledPlate = new Promise<Response>(resolve => { releasePlate = resolve; });
+    const fetcher = vi.fn(async (url: string) => url.endsWith('/one/plate.avif') ? stalledPlate : new Response('{}'));
     const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 16, fetcher, decode: async () => { throw new Error('preload must not decode'); } });
     const update = (progress: number) => player.preload(planPreload(film, progress, '16x9'), available);
-    await update(0);
-    expect(fetcher.mock.calls.map(([url]) => url).sort()).toEqual([
-      '/media/v1/frames/I.16x9.json', '/media/v1/frames/II.16x9.json', '/media/v1/one/16x9/540/chunk-0000.bin',
-      '/media/v1/one/plate.avif', '/media/v1/three/plate.avif',
-    ].sort());
+    const loading = update(0);
+    expect(fetcher.mock.calls.map(([url]) => url).filter(url => !url.endsWith('.json'))).toEqual([
+      '/media/v1/one/plate.avif', '/media/v1/three/plate.avif', '/media/v1/one/16x9/540/chunk-0000.bin',
+    ]);
+    releasePlate(new Response('{}'));
+    await loading;
     await update(0.5 * 24.1 / 360);
     expect(fetcher.mock.calls.filter(([url]) => url.includes('/chunk-')).map(([url]) => url)).toEqual([
       '/media/v1/one/16x9/540/chunk-0000.bin', '/media/v1/one/16x9/540/chunk-0001.bin',
@@ -91,9 +95,19 @@ describe('preload plan', () => {
     expect(planPreload(film, 0.5, '16x9').chunks).toEqual([{ shot: 'two', chunk: 0 }, { shot: 'one', chunk: 0 }]);
   });
 
+  it('includes the plate of a third short beat if its chunks are requested early', () => {
+    const short = shots.map(shot => ({ ...shot, frameCount: 12, chunkCount: 1 }));
+    const film = buildTimeline({ beats: short.map((shot, i) => ({ id: `${i}.1`, start: i / 3, end: (i + 1) / 3, shotIds: [shot.id] })) } as any,
+      { schemaVersion: 1, mediaVersion: 'v1', assetTier: 'placeholder', shots: short } as any)!;
+    const plan = planPreload(film, 0, '16x9');
+    expect(plan.chunks.map(chunk => chunk.shot)).toEqual(['one', 'two', 'three']);
+    expect(plan.plates).toEqual(short.map(shot => shot.plates['16x9']));
+    expect(plan.fallbackShots).toEqual(['one', 'two', 'three']);
+  });
+
   it('uses timeline boundaries and is independent of seek direction', () => {
     expect(planPreload(timeline, 0.5, '9x16')).toEqual({
-      shots: ['three'], chunks: [{ shot: 'two', chunk: 0 }, { shot: 'three', chunk: 0 }], plates: ['v1/three/portrait.avif'],
+      shots: ['three'], chunks: [{ shot: 'two', chunk: 0 }, { shot: 'three', chunk: 0 }], plates: ['v1/three/portrait.avif'], fallbackShots: ['three'],
     });
     expect(planPreload(timeline, 0.25, '16x9').plates).toEqual(['v1/two/plate.avif', 'v1/three/plate.avif']);
     expect(planPreload(timeline, 1, '16x9').plates).toEqual(['v1/three/plate.avif']);

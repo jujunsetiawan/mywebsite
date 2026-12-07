@@ -7,9 +7,8 @@ type CanvasDraw = PlaceholderDraw | BitmapDraw;
 
 /** Owns local canvas sizing and coalesces all painting to one frame. */
 export function mountCanvas(stage: HTMLElement) {
-  const canvas = stage.ownerDocument.createElement('canvas');
+  const canvas = stage.querySelector('canvas') ?? stage.appendChild(stage.ownerDocument.createElement('canvas'));
   canvas.setAttribute('aria-hidden', 'true');
-  stage.replaceChildren(canvas);
   const context = canvas.getContext('2d');
   const view = stage.ownerDocument.defaultView;
   let scheduled = 0;
@@ -31,10 +30,7 @@ export function mountCanvas(stage: HTMLElement) {
       canvas.style.height = `${stage.clientHeight}px`;
       return;
     }
-    if (!context) {
-      commit?.();
-      return;
-    }
+    if (!context) return;
     if ('bitmap' in draw && draw.layers && canvas.width === Math.floor(draw.drawableWidth) && canvas.height === Math.floor(draw.drawableHeight)) {
       context.clearRect(0, 0, canvas.width, canvas.height);
     } else {

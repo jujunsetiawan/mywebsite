@@ -5,6 +5,7 @@ export interface PreloadPlan {
   shots: string[];
   chunks: { shot: string; chunk: number }[];
   plates: string[];
+  fallbackShots?: string[];
 }
 
 // A fixed, direction-independent window preserves the same plan after a reverse seek.
@@ -32,9 +33,13 @@ export function planPreload(timeline: Timeline, progress: number, aspect: Aspect
     for (const shot of beat.shots) if (hasMedia(shot)) shots.set(shot.id, shot);
   }
   const plates = new Set<string>();
-  for (const beat of timeline.beats.slice(beatIndex, beatIndex + 2)) {
+  const fallbackShots = new Set<string>();
+  const addFallback = (beat: typeof timeline.beats[number]) => {
+    const primary = beat.shots[0];
+    if (primary && hasMedia(primary)) fallbackShots.add(primary.id);
     for (const shot of beat.shots) if (hasMedia(shot)) plates.add(shot.plates[aspect]);
-  }
+  };
+  timeline.beats.slice(beatIndex, beatIndex + 2).forEach(addFallback);
   const first = Math.max(0, current.position - PRELOAD_BEHIND_FRAMES);
   const last = current.position + PRELOAD_AHEAD_FRAMES;
   const chunks: PreloadPlan['chunks'] = [];
@@ -50,6 +55,7 @@ export function planPreload(timeline: Timeline, progress: number, aspect: Aspect
           const key = `${shot.id}:${chunk}`;
           if (!seen.has(key)) { seen.add(key); chunks.push({ shot: shot.id, chunk }); }
         }
+        if (start > current.position) addFallback(beat);
       }
       start = end + 1;
     }
@@ -58,5 +64,6 @@ export function planPreload(timeline: Timeline, progress: number, aspect: Aspect
     shots: [...shots.keys()],
     chunks,
     plates: [...plates],
+    fallbackShots: [...fallbackShots],
   };
 }

@@ -12,11 +12,12 @@ function setup() {
   const doc = Object.assign(new EventTarget(), { defaultView: view });
   const onProgress = vi.fn();
   const onResizeSettled = vi.fn();
+  const onRetarget = vi.fn();
   const adapter = mountScrollAdapter(doc as unknown as Document, {
     stage: stage as HTMLElement, spacer: { style: {}, getBoundingClientRect: () => ({ top: -view.scrollY }) } as unknown as HTMLElement,
-    totalWeight: 2, onProgress, onResizeSettled,
+    totalWeight: 2, onProgress, onResizeSettled, onRetarget,
   });
-  return { view, stage, adapter, onProgress, onResizeSettled };
+  return { view, stage, adapter, onProgress, onResizeSettled, onRetarget };
 }
 
 it('preserves wheel input during a resize and ignores the layout-induced scroll', () => {
@@ -32,7 +33,29 @@ it('preserves wheel input during a resize and ignores the layout-induced scroll'
     view.dispatchEvent(new Event('scroll'));
     vi.advanceTimersByTime(2000);
     expect(onResizeSettled).toHaveBeenCalledOnce();
-    expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ progress: 0.65, cause: 'scroll', inputSource: 'wheel', settled: true }));
+    expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ progress: 0.65, cause: 'scroll', inputSource: 'wheel', settled: true }), expect.any(Function));
+    adapter.destroy();
+  } finally { vi.useRealTimers(); }
+});
+
+it('rejects the queued paint when native scroll reverses during a clamp', () => {
+  vi.useFakeTimers();
+  try {
+    const { view, adapter, onProgress, onRetarget } = setup();
+    onProgress.mockReturnValue(false);
+    view.scrollY = 80;
+    view.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(16);
+    const [, oldPaint] = onProgress.mock.lastCall!;
+    view.scrollY = 20;
+    view.dispatchEvent(new Event('scroll'));
+    expect(onRetarget).toHaveBeenCalledOnce();
+    expect(oldPaint()).toBe(false);
+    expect(view.scrollY).toBe(20);
+    vi.advanceTimersByTime(16);
+    const [latest, newPaint] = onProgress.mock.lastCall!;
+    expect(latest.target).toBe(0.2);
+    expect(newPaint()).toBe(true);
     adapter.destroy();
   } finally { vi.useRealTimers(); }
 });

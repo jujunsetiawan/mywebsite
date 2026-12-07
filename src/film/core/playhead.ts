@@ -1,6 +1,25 @@
 export type InputSource = 'wheel' | 'touch' | 'key' | null;
 export type PlayheadCause = 'scroll' | 'resume';
 
+export const DEFAULT_ASSET_NOT_READY_TIMEOUT_MS = 4000;
+
+/** Sample against the active clock; a new frame in the same beat shares its deadline. */
+export function createBufferDeadline(timeoutMs = DEFAULT_ASSET_NOT_READY_TIMEOUT_MS, expire: (beat: string) => void) {
+  let blocked: { beat: string; since: number; expired: boolean } | undefined;
+  const timeout = Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_ASSET_NOT_READY_TIMEOUT_MS;
+  return {
+    timeoutMs: timeout,
+    clear() { blocked = undefined; },
+    block(beat: string, now: number) {
+      if (blocked?.beat !== beat) blocked = { beat, since: now, expired: false };
+      if (!blocked.expired && now - blocked.since >= timeout) {
+        blocked.expired = true;
+        expire(beat);
+      }
+    },
+  };
+}
+
 export interface PlayheadUpdate {
   progress: number;
   target: number;

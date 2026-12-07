@@ -27,7 +27,7 @@ export interface FilmSnapshot {
   assetTier: MediaTier;
   recommendedTier: PresentationTier | null;
   uaLabel: string | null;
-  beatAssetOverride: string | null;
+  beatAssetOverrides: readonly string[];
   motion: Motion;
 }
 
@@ -63,7 +63,8 @@ const isHoldReason = (value: unknown): value is HoldReason =>
   typeof value === 'string' && (HOLD_REASONS as readonly string[]).includes(value);
 
 export function createFilmStore(timeline: Timeline, defaults: { mode: PresentationTier; tier: MediaTier } = { mode: 'cinematic', tier: '540' }): FilmStore {
-  let snapshot: Readonly<FilmSnapshot> = Object.freeze({ progress: 0, cause: 'resume', aspect: '16x9', tier: defaults.mode, tierSource: 'default', assetTier: defaults.tier, recommendedTier: null, uaLabel: null, beatAssetOverride: null, motion: 'full', cc: false });
+  const noOverrides: readonly string[] = Object.freeze([]);
+  let snapshot: Readonly<FilmSnapshot> = Object.freeze({ progress: 0, cause: 'resume', aspect: '16x9', tier: defaults.mode, tierSource: 'default', assetTier: defaults.tier, recommendedTier: null, uaLabel: null, beatAssetOverrides: noOverrides, motion: 'full', cc: false });
   const automaticTier = (motion: Motion, recommendation: PresentationTier | null) => motion === 'reduced' ? 'lite' : recommendation ?? defaults.mode;
   let holds: readonly HoldReason[] = Object.freeze([]);
   const listeners = new Set<(next: Readonly<FilmSnapshot>) => void>();
@@ -71,6 +72,7 @@ export function createFilmStore(timeline: Timeline, defaults: { mode: Presentati
   const holdListeners = new Set<(change: Readonly<HoldChange>) => void>();
   const explicitMotionListeners = new Set<(motion: Motion) => void>();
   const update = (next: FilmSnapshot) => {
+    if (next.tier !== snapshot.tier || next.assetTier !== snapshot.assetTier) next.beatAssetOverrides = noOverrides;
     snapshot = Object.freeze(next);
     listeners.forEach(listener => listener(snapshot));
   };
@@ -132,13 +134,17 @@ export function createFilmStore(timeline: Timeline, defaults: { mode: Presentati
     },
     setProgress: updateProgress,
     setAspect: aspect => { if (aspect !== snapshot.aspect) update({ ...snapshot, aspect, cause: 'resume' }); },
-    setTier: tier => update({ ...snapshot, tier, tierSource: 'manual', beatAssetOverride: null }),
+    setTier: tier => update({ ...snapshot, tier, tierSource: 'manual' }),
     setAssetTier: assetTier => update({ ...snapshot, assetTier }),
     publishCapability: ({ mode, tier, uaLabel }) => {
       if (snapshot.recommendedTier !== null) return;
       update({ ...snapshot, recommendedTier: mode, uaLabel, assetTier: tier, tier: snapshot.tierSource === 'manual' ? snapshot.tier : automaticTier(snapshot.motion, mode) });
     },
-    degradeBeat: beatId => { if (timeline.startOf(beatId) !== null) update({ ...snapshot, beatAssetOverride: beatId }); },
+    degradeBeat: beatId => {
+      if (timeline.startOf(beatId) !== null && !snapshot.beatAssetOverrides.includes(beatId)) {
+        update({ ...snapshot, beatAssetOverrides: Object.freeze([...snapshot.beatAssetOverrides, beatId]) });
+      }
+    },
     setMotion: (motion, source) => {
       update({ ...snapshot, motion, tier: snapshot.tierSource === 'manual' ? snapshot.tier : automaticTier(motion, snapshot.recommendedTier) });
       if (source === 'explicit') explicitMotionListeners.forEach(listener => listener(motion));

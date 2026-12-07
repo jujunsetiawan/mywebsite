@@ -15,8 +15,40 @@ const data = { schemaVersion: 1, mediaVersion: 'v1', act: 'I', aspect: '16x9', s
 const target = (frame: number) => ({ shot, frame });
 
 describe('media player', () => {
+  it('hands a warmed plate to the foreground under the same bitmap budget', async () => {
+    const decode = vi.fn(async () => ({ width: 2, height: 1, close() {} } as ImageBitmap));
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 8,
+      fetcher: async url => url.endsWith('.json') ? Response.json(data) : new Response(new Uint8Array(4)), decode });
+    await player.preload({ shots: ['one'], chunks: [], plates: [shot.plates['16x9']] }, [shot]);
+    expect(player.stats().decodedBytes).toBe(8);
+    player.cancel();
+    expect((await player.requestPlate(target(0)))?.quad).toEqual(quad);
+    expect(decode).toHaveBeenCalledTimes(1);
+    expect(player.stats().decodedBytes).toBe(8);
+    player.destroy();
+  });
   const stack = [0.9, 0.1].map((depth, i) => ({ url: `v1/one/16x9/lite-${i}.png`, depth, factor: 1 }));
   const pngHeader = (width = 2) => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, width, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0, 0, 0, 0]);
+
+  it('reuses a Lite stack warmed before foreground fallback', async () => {
+    const layeredShot = { ...shot, liteLayers: { '16x9': stack, '9x16': [] } };
+    const decode = vi.fn(async () => ({ width: 2, height: 1, close() {} } as ImageBitmap));
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 24,
+      fetcher: async url => new Response(url.endsWith('.png') ? pngHeader() : new Uint8Array(4)), decode });
+    await player.preload({ shots: [], chunks: [], plates: [shot.plates['16x9']], fallbackShots: [shot.id] }, [layeredShot]);
+    expect(decode.mock.calls).toHaveLength(3);
+    expect((await player.requestFallback(layeredShot, stack, () => {}))?.layers).toHaveLength(2);
+    expect(decode.mock.calls).toHaveLength(3);
+    player.destroy();
+  });
+
+  it('uses a ready still even while a layer request is hung', async () => {
+    const decode = async () => ({ width: 2, height: 1, close() {} } as ImageBitmap);
+    const player = createMediaPlayer({ version: 'v1', aspect: '16x9', tier: '540', capacity: 24, decode,
+      fetcher: url => url.endsWith('.png') ? new Promise(() => {}) : Promise.resolve(url.endsWith('.json') ? Response.json(data) : new Response(new Uint8Array(4))) });
+    expect((await player.requestFallback(shot, stack, () => {}))?.plate).toBe(true);
+    player.destroy();
+  });
 
   it.each(['IHDR', 'decode', 'bitmap'])('refetches only a layer that failed %s validation on revisit', async failure => {
     let bad = true;

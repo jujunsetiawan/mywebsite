@@ -36,7 +36,7 @@ describe('film store', () => {
     const snapshots: unknown[] = [];
     store.subscribe(snapshot => snapshots.push(snapshot));
     store.setTier('lite');
-    expect(snapshots).toEqual([expect.objectContaining({ tier: 'lite', tierSource: 'manual', assetTier: '540', beatAssetOverride: null, progress: 0.25 })]);
+    expect(snapshots).toEqual([expect.objectContaining({ tier: 'lite', tierSource: 'manual', assetTier: '540', beatAssetOverrides: [], progress: 0.25 })]);
     expect(store.getHolds()).toEqual(['menu']);
     expect(createFilmStore(timeline).getSnapshot()).toMatchObject({ tier: 'cinematic', tierSource: 'default' });
   });

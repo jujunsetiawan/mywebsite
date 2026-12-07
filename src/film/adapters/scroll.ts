@@ -4,7 +4,8 @@ export interface ScrollAdapterOptions {
   stage: HTMLElement;
   spacer: HTMLElement;
   totalWeight: number;
-  onProgress(update: PlayheadUpdate): void;
+  onProgress(update: PlayheadUpdate, acceptPaint?: () => boolean): boolean | void;
+  onRetarget?(): void;
   onResizeSettled?(): void;
 }
 
@@ -27,6 +28,7 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
   let source: InputSource = null;
   let frame = 0;
   let previousTime = 0;
+  let blockedStep = 0;
   let resizeTimer = 0;
   let epoch = 0;
   let resizeInput: { target: number; source: InputSource } | null = null;
@@ -46,17 +48,33 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
 
   const tick = (time: number, cause: 'scroll' | 'resume', tickEpoch: number) => {
     if (tickEpoch !== epoch) return;
+    const elapsedMs = blockedStep || (previousTime ? Math.min(32, time - previousTime) : 16);
     const update = chaseProgress({
       current,
       target,
-      elapsedMs: previousTime ? time - previousTime : 16,
+      elapsedMs,
       cause,
       source,
     });
     previousTime = time;
-    current = update.progress;
-    options.onProgress(update);
-    if (!update.settled) frame = view.requestAnimationFrame((next) => tick(next, cause, tickEpoch));
+    let synchronous = true;
+    const acceptPaint = () => {
+      if (tickEpoch !== epoch || target !== update.target) return false;
+      current = update.progress;
+      blockedStep = 0;
+      if (!synchronous && update.settled) {
+        view.cancelAnimationFrame(frame);
+        frame = 0;
+        source = null;
+      }
+      return true;
+    };
+    const accepted = options.onProgress(update, acceptPaint) !== false;
+    synchronous = false;
+    if (tickEpoch !== epoch) return;
+    blockedStep = accepted ? 0 : elapsedMs;
+    if (accepted) current = update.progress;
+    if (!accepted || !update.settled) frame = view.requestAnimationFrame((next) => tick(next, cause, tickEpoch));
     else {
       frame = 0;
       source = null;
@@ -89,7 +107,9 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     if (programmaticY !== null && Math.abs(view.scrollY - programmaticY) < 1) return;
     programmaticY = null;
     const { viewportHeight, start } = geometry();
-    target = geometryAtMount.progressFromScroll(view.scrollY - start, viewportHeight);
+    const next = geometryAtMount.progressFromScroll(view.scrollY - start, viewportHeight);
+    if (next !== target && blockedStep) options.onRetarget?.();
+    target = next;
     if (resizeTimer) { resizeInput = { target, source }; return; }
     if (source === null && Math.abs(target - current) < 0.0001) return;
     startTick('scroll');
@@ -100,6 +120,7 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     frame = 0;
     epoch += 1;
     previousTime = 0;
+    blockedStep = 0;
     const { viewportHeight, start } = geometry();
     current = progress;
     target = progress;
@@ -116,6 +137,7 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     frame = 0;
     epoch += 1;
     previousTime = 0;
+    blockedStep = 0;
     resizeInput = null;
     source = null;
     const { viewportHeight, start } = geometry();
@@ -135,6 +157,7 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     frame = 0;
     epoch += 1;
     previousTime = 0;
+    blockedStep = 0;
     resizeInput = null;
     source = null;
     const { viewportHeight, start } = geometry();
@@ -213,6 +236,7 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
       frame = 0;
       epoch += 1;
       previousTime = 0;
+      blockedStep = 0;
       resizeInput = null;
       source = null;
       const { viewportHeight, start } = geometry();
