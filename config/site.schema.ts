@@ -45,6 +45,12 @@ export const siteConfigSchema = z.strictObject({
     memoryFloorGiB: z.number().positive().optional(),
     phoneShortEdgePx: z.number().int().positive().optional(),
     maxMeanMs: z.number().positive().optional(),
+    /** Rolling scrub-time window whose dropped share is evaluated, in ms. */
+    scrubWindowMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    /** Fraction of window intervals slower than 30 fps that triggers one step (0, 1]. */
+    scrubDropShare: z.number().positive().max(1).optional(),
+    /** Wall-clock wait required between adaptive steps, in ms. */
+    scrubCooldownMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   }).optional(),
   analyticsToken: z.string().trim().min(1, 'must be a non-empty string or null').nullable(),
   contact,

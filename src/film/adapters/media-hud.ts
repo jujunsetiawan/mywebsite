@@ -1,5 +1,6 @@
 import type { createMediaPlayer } from './media.ts';
 import type { createDecoder } from './media-decoder.ts';
+import type { MediaTier } from '../core/manifest-types.ts';
 
 export function percentile(samples: readonly number[], p: number): number {
   if (!samples.length) return 0;
@@ -17,7 +18,8 @@ export function measureTransfers(entries: readonly Pick<PerformanceResourceTimin
   return { bytes, entries: count };
 }
 
-export function mountMediaHud(view: Window, player: ReturnType<typeof createMediaPlayer>, decoder: ReturnType<typeof createDecoder>, since: number) {
+export function mountMediaHud(view: Window, player: ReturnType<typeof createMediaPlayer>, decoder: ReturnType<typeof createDecoder>, since: number,
+  latestDowngrade: () => readonly [MediaTier, MediaTier] | undefined = () => undefined) {
   const element = view.document.createElement('pre');
   element.dataset.mediaHud = '';
   Object.assign(element.style, { position: 'fixed', zIndex: '9999', left: '0', bottom: '0', background: '#000', color: '#fff', padding: '8px', fontSize: '12px', pointerEvents: 'none' });
@@ -36,7 +38,9 @@ export function mountMediaHud(view: Window, player: ReturnType<typeof createMedi
     const transfer = measureTransfers(view.performance.getEntriesByType('resource') as PerformanceResourceTiming[], urls, since);
     const transferLabel = transfer.entries < stats.requests ? `${transfer.bytes} (partial ${transfer.entries}/${stats.requests})` : String(transfer.bytes);
     const { aspect, tier } = player.variant();
+    const downgrade = latestDowngrade();
     element.textContent = `fps median ${percentile(fps, 0.5).toFixed(1)} p5 ${percentile(fps, 0.05).toFixed(1)}\nLite layered scrub telemetry: FPS median ${percentile(scrubFrames, 0.5).toFixed(1)} (${scrubFrames.length} intervals)\nframe ms ${percentile(frames, 0.5).toFixed(1)}\ndecode ms p50 ${percentile(decodes, 0.5).toFixed(1)} p95 ${percentile(decodes, 0.95).toFixed(1)}\ncache bytes ${stats.decodedBytes} requests ${stats.requests} transfer bytes ${transferLabel}\npath ${decoder.path()} tier ${tier} aspect ${aspect}`;
+    if (downgrade) element.textContent += `\nCinematic downgrade: ${downgrade[0]} → ${downgrade[1]}`;
     raf = view.requestAnimationFrame(tick);
   };
   raf = view.requestAnimationFrame(tick);

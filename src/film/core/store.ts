@@ -65,6 +65,7 @@ const isHoldReason = (value: unknown): value is HoldReason =>
 export function createFilmStore(timeline: Timeline, defaults: { mode: PresentationTier; tier: MediaTier } = { mode: 'cinematic', tier: '540' }): FilmStore {
   const noOverrides: readonly string[] = Object.freeze([]);
   let snapshot: Readonly<FilmSnapshot> = Object.freeze({ progress: 0, cause: 'resume', aspect: '16x9', tier: defaults.mode, tierSource: 'default', assetTier: defaults.tier, recommendedTier: null, uaLabel: null, beatAssetOverrides: noOverrides, motion: 'full', cc: false });
+  let benchmarkAssetTier = defaults.tier;
   const automaticTier = (motion: Motion, recommendation: PresentationTier | null) => motion === 'reduced' ? 'lite' : recommendation ?? defaults.mode;
   let holds: readonly HoldReason[] = Object.freeze([]);
   const listeners = new Set<(next: Readonly<FilmSnapshot>) => void>();
@@ -134,10 +135,12 @@ export function createFilmStore(timeline: Timeline, defaults: { mode: Presentati
     },
     setProgress: updateProgress,
     setAspect: aspect => { if (aspect !== snapshot.aspect) update({ ...snapshot, aspect, cause: 'resume' }); },
-    setTier: tier => update({ ...snapshot, tier, tierSource: 'manual' }),
+    setTier: tier => update({ ...snapshot, tier, tierSource: 'manual',
+      assetTier: snapshot.tier === 'lite' && tier === 'cinematic' ? benchmarkAssetTier : snapshot.assetTier }),
     setAssetTier: assetTier => update({ ...snapshot, assetTier }),
     publishCapability: ({ mode, tier, uaLabel }) => {
       if (snapshot.recommendedTier !== null) return;
+      benchmarkAssetTier = tier;
       update({ ...snapshot, recommendedTier: mode, uaLabel, assetTier: tier, tier: snapshot.tierSource === 'manual' ? snapshot.tier : automaticTier(snapshot.motion, mode) });
     },
     degradeBeat: beatId => {

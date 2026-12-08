@@ -1,11 +1,14 @@
 import { chaseProgress, createScrollGeometry, type InputSource, type PlayheadUpdate } from '../core/playhead.ts';
 
+type PaintAcceptance = (() => boolean) & { isCurrent(): boolean };
+
 export interface ScrollAdapterOptions {
   stage: HTMLElement;
   spacer: HTMLElement;
   totalWeight: number;
-  onProgress(update: PlayheadUpdate, acceptPaint?: () => boolean): boolean | void;
+  onProgress(update: PlayheadUpdate, acceptPaint?: PaintAcceptance): boolean | void;
   onRetarget?(): void;
+  onResizeStart?(): void;
   onResizeSettled?(): void;
 }
 
@@ -58,8 +61,9 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     });
     previousTime = time;
     let synchronous = true;
-    const acceptPaint = () => {
-      if (tickEpoch !== epoch || target !== update.target) return false;
+    const isCurrent = () => tickEpoch === epoch && target === update.target;
+    const acceptPaint = Object.assign(() => {
+      if (!isCurrent()) return false;
       current = update.progress;
       blockedStep = 0;
       if (!synchronous && update.settled) {
@@ -68,7 +72,7 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
         source = null;
       }
       return true;
-    };
+    }, { isCurrent });
     const accepted = options.onProgress(update, acceptPaint) !== false;
     synchronous = false;
     if (tickEpoch !== epoch) return;
@@ -188,6 +192,7 @@ export function mountScrollAdapter(document: Document, options: ScrollAdapterOpt
     view.cancelAnimationFrame(frame);
     frame = 0;
     epoch += 1;
+    options.onResizeStart?.();
     resizeTimer = view.setTimeout(() => {
       options.onResizeSettled?.();
       const input = pinned ? null : resizeInput;

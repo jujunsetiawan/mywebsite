@@ -14,6 +14,7 @@ function fixture(contextAvailable = true) {
     remove: vi.fn(),
   };
   const view = {
+    performance: { now: () => 123 },
     requestAnimationFrame: vi.fn((callback: FrameRequestCallback) => {
       callbacks.set(1, callback);
       return 1;
@@ -26,7 +27,7 @@ function fixture(contextAvailable = true) {
     clientWidth: 200,
     clientHeight: 100,
     ownerDocument: { createElement: vi.fn(() => canvas), defaultView: view },
-    replaceChildren: vi.fn(),
+    querySelector: () => canvas,
   };
   return { adapter: mountCanvas(stage as unknown as HTMLElement), callbacks, listeners, context, canvas, view, stage };
 }
@@ -125,4 +126,18 @@ it('commits the latest overlay when the canvas context is unavailable', () => {
   expect(updates).toEqual([]);
   callbacks.get(1)!(0);
   expect(updates).toEqual(['latest']);
+});
+
+it('does not draw or report a paint when the queued candidate is invalidated', () => {
+  const { adapter, callbacks, context } = fixture();
+  const reports: number[] = [];
+  const draw = { color: '#111', frame: 1, drawableWidth: 200, drawableHeight: 100 };
+  adapter.render(draw, at => reports.push(at), () => false);
+  callbacks.get(1)!(0);
+  expect(context.fillRect).not.toHaveBeenCalled();
+  expect(reports).toEqual([]);
+  adapter.render(draw, at => reports.push(at), () => true);
+  callbacks.get(1)!(0);
+  expect(context.fillRect).toHaveBeenCalledOnce();
+  expect(reports).toEqual([123]);
 });

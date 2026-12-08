@@ -19,8 +19,8 @@ import { mountFullscreen } from './adapters/fullscreen.ts';
 import { browserCapabilityHints, compactLayoutQuery, runCapabilityBenchmark } from './adapters/capability-browser.ts';
 import { isBeatMap, totalWeight, type BeatMap } from './core/beat-map.ts';
 import { selectAsset } from './core/assets.ts';
-import { connectMotion, readCapabilityPolicy, recommendCapability, resolveCapability, stageShortEdge } from './core/capability.ts';
-import { playbackManifest, isMonitorFrames, type MonitorFrames, type MediaShot } from './core/manifest-types.ts';
+import { connectMotion, createScrubMonitor, readCapabilityPolicy, recommendCapability, resolveCapability, stageShortEdge } from './core/capability.ts';
+import { playbackManifest, isMonitorFrames, type MonitorFrames, type MediaShot, type MediaTier } from './core/manifest-types.ts';
 import { resolveViewport, stageAspect } from './core/viewport.ts';
 import { createFilmStore } from './core/store.ts';
 import { createFilmClock } from './core/clock.ts';
@@ -85,6 +85,7 @@ export function mountIsland(root: Document) {
     let committed: DisplayFrame | null = null;
     let ready: DisplayFrame | null = null;
     let handoff = false;
+    let adaptiveHandoff = false;
     let motionHandoff = false;
     let lastMotion = store.getSnapshot().motion;
     const stillReady = new Map<string, DisplayFrame>();
@@ -101,13 +102,18 @@ export function mountIsland(root: Document) {
     let lastTier = store.getSnapshot().tier;
     const startupPoster = host.querySelector<SVGElement>('[data-film-startup-poster]');
     let candidate: number | null = null;
-    let acceptCandidate: (() => void) | null = null;
+    let acceptCandidate: ((paintedAt?: number, tier?: MediaTier) => boolean) | null = null;
+    let candidateIsCurrent: (() => boolean) | undefined;
     let blockedBeat: string | null = null;
     let displayedProgress = store.getSnapshot().progress;
     let startupResolved = false;
     let fallbackStartedAt = 0;
     const deadline = createBufferDeadline(Number(host.dataset.assetNotReadyTimeoutMs), beat => store.degradeBeat(beat));
+    const policy = readCapabilityPolicy(host.dataset.capabilityPolicy);
+    const scrub = createScrubMonitor(policy);
+    let latestDowngrade: readonly [MediaTier, MediaTier] | undefined;
     const clearCandidate = () => {
+      scrub.breakContinuity();
       if (candidate !== null) {
         canvas?.discardPending();
         requested = '';
@@ -116,6 +122,7 @@ export function mountIsland(root: Document) {
       }
       candidate = null;
       acceptCandidate = null;
+      candidateIsCurrent = undefined;
       blockedBeat = null;
       deadline.clear();
     };
@@ -150,7 +157,7 @@ export function mountIsland(root: Document) {
       if (import.meta.env.DEV && new URLSearchParams(view.location.search).get('hud') === '1') {
         const hudPlayer = player, hudDecoder = decoder;
         void import('./adapters/media-hud.ts').then(({ mountMediaHud }) => {
-          if (!disposed) hud = mountMediaHud(view, hudPlayer, hudDecoder, mediaStartedAt);
+          if (!disposed) hud = mountMediaHud(view, hudPlayer, hudDecoder, mediaStartedAt, () => latestDowngrade);
         });
       }
     };
@@ -186,6 +193,7 @@ export function mountIsland(root: Document) {
         // Stills and layers do not use the negotiated sequence resolution.
         const tier = asset.kind === 'sequence' ? asset.tier : player.variant().tier;
         const variantChanged = player.setVariant(asset.aspect, tier);
+        if (variantChanged) scrub.clearWindow();
         if (variantChanged || lastTier !== state.tier) handoff = true;
         lastTier = state.tier;
         if (variantChanged || state.motion !== lastMotion) {
@@ -360,12 +368,15 @@ export function mountIsland(root: Document) {
           if (candidate === null && switching && (!motionHandoff || !temporary) && !matchingPlate) loadPlate();
         }
         const picture = ready ?? (motionHandoff || committed?.layers ? null : committed);
+        const epoch = requestEpoch;
+        const accept = acceptCandidate;
+        const isCurrentCandidate = candidateIsCurrent;
         if (picture) {
           try {
             const displayedShot = assets.shots.find(shot => shot.id === picture.shot);
             const ambient = displayedShot && !picture.plate ? describeAmbient(displayedShot, context.time, state.motion) : undefined;
             const geometry = project(picture);
-            canvas.render({ ...geometry, bitmap: picture.bitmap, dpr: context.geometry.dpr, ambient }, () => {
+            canvas.render({ ...geometry, bitmap: picture.bitmap, dpr: context.geometry.dpr, ambient }, paintedAt => {
               committed = picture;
               const matched = picture === ready && (!picture.plate || candidate === null);
               if (matched) commitProgress(state.progress, picture.plate);
@@ -373,9 +384,17 @@ export function mountIsland(root: Document) {
               player?.commit(picture);
               overlay?.render(describeOverlayFrame(matched ? context : { ...context, state: { ...state, progress: displayedProgress } }), true);
               overlay?.renderMonitor(picture.aspect === asset.aspect && picture.quad ? breatheQuad(picture.quad, ambient?.breath ?? 0) : null, geometry);
-              if (matched) publishCandidate(state.progress);
+              if (matched && !picture.plate && adaptiveHandoff) {
+                adaptiveHandoff = false;
+                deadline.clear();
+              }
+              if (accept) {
+                if (matched && !picture.plate && asset.kind === 'sequence') accept(paintedAt, asset.tier);
+                else scrub.breakContinuity(); // A canvas opportunity elapsed without a sequence candidate.
+              }
               schedule();
-            });
+            }, () => active && !disposed && !root.hidden && epoch === requestEpoch &&
+              (!accept || (accept === acceptCandidate && isCurrentCandidate?.() === true)));
           } catch { /* Stage geometry can be unavailable while hidden. */ }
         } else redrawCommitted();
         return;
@@ -406,7 +425,7 @@ export function mountIsland(root: Document) {
       render();
       const state = store.getSnapshot();
       const beat = timeline.resolve(state.progress).beat;
-      if (player && !startupResolved && candidate === null && state.tier === 'cinematic' && state.motion === 'full'
+      if (player && (!startupResolved || adaptiveHandoff) && candidate === null && state.tier === 'cinematic' && state.motion === 'full'
         && !state.beatAssetOverrides.includes(beat)) deadline.block(beat, clock.now());
       schedule();
     };
@@ -414,7 +433,7 @@ export function mountIsland(root: Document) {
       const state = store.getSnapshot();
       const needsClock = mediaEnabled && committed ? committed.layers || (!committed.plate && assets.shots.find(shot => shot.id === committed?.shot)?.ambient)
         : timeline.resolve(state.progress).shot.ambient;
-      const waitingForFirstFrame = player && state.tier === 'cinematic' && !startupResolved && !state.beatAssetOverrides.includes(timeline.resolve(state.progress).beat);
+      const waitingForFirstFrame = player && state.tier === 'cinematic' && (!startupResolved || adaptiveHandoff) && !state.beatAssetOverrides.includes(timeline.resolve(state.progress).beat);
       if (active && canvas && state.motion === 'full' && (needsClock || waitingForFirstFrame) && !animation) {
         animation = view.requestAnimationFrame(tick);
       }
@@ -429,8 +448,16 @@ export function mountIsland(root: Document) {
       if (allowed) { render(); schedule(); }
     });
     let lastVariant = '';
+    let lastPresentation = store.getSnapshot().tier;
     store.subscribe((state) => {
       const variant = `${state.tier}/${state.assetTier}/${state.aspect}/${state.motion}`;
+      if (state.tier === 'cinematic' && lastPresentation === 'lite' && state.tierSource === 'manual') {
+        scrub.reset();
+        latestDowngrade = undefined;
+      }
+      lastPresentation = state.tier;
+      if (state.tier !== 'cinematic' || state.motion !== 'full' || state.cause === 'seek' || state.cause === 'boot' ||
+        state.beatAssetOverrides.includes(timeline.resolve(state.progress).beat)) adaptiveHandoff = false;
       if (variant !== lastVariant || state.cause === 'seek' || state.cause === 'boot') clearCandidate();
       lastVariant = variant;
       host.dataset.filmProgress = String(state.progress);
@@ -452,27 +479,46 @@ export function mountIsland(root: Document) {
       spacer,
       totalWeight: totalWeight(map.beats),
       onResizeSettled: measureAspect,
+      onResizeStart: clearCandidate,
       onRetarget: () => {
         // Drop a queued paint; retain the deadline when the new sample is still in the same beat.
         if (candidate !== null) {
+          scrub.breakContinuity();
           canvas?.discardPending();
           candidate = null;
           acceptCandidate = null;
+          candidateIsCurrent = undefined;
         }
       },
       onProgress: (update, acceptPaint) => {
         host.dataset.filmSource = update.inputSource ?? '';
         const state = store.getSnapshot();
         if (mediaEnabled && player && update.cause === 'scroll' && state.tier === 'cinematic' && state.motion === 'full') {
+          if (adaptiveHandoff) {
+            host.dataset.filmSettled = 'false';
+            return false; // Keep chasing the same scroll target after the fixed-playhead handoff.
+          }
+          if (candidate !== null && !ready) scrub.breakContinuity();
           candidate = update.progress;
-          acceptCandidate = () => {
-            if (!acceptPaint?.()) return;
+          candidateIsCurrent = acceptPaint?.isCurrent;
+          acceptCandidate = (paintedAt, tier) => {
+            if (!acceptPaint?.()) return false;
             candidate = null;
             acceptCandidate = null;
+            candidateIsCurrent = undefined;
             blockedBeat = null;
             deadline.clear();
             store.setProgress(update.progress, update.cause);
             host.dataset.filmSettled = String(update.settled);
+            const nextTier = active && tier && paintedAt !== undefined && update.progress !== state.progress
+              ? scrub.paint(paintedAt, tier) : null;
+            if (update.settled || !tier) scrub.breakContinuity();
+            if (nextTier && tier) {
+              latestDowngrade = [tier, nextTier];
+              adaptiveHandoff = true;
+              store.setAssetTier(nextTier);
+            }
+            return true;
           };
           const beat = timeline.resolve(update.progress).beat;
           if (blockedBeat !== beat) { blockedBeat = beat; deadline.clear(); }
@@ -661,7 +707,6 @@ export function mountIsland(root: Document) {
       bindSeek('[data-entry-skip]', skip > 0 ? timeline.beats[skip - 1]?.id : undefined, '[data-act-five]');
       bindSeek('[data-entry-contact]', timeline.startOf('offer') === null ? undefined : 'offer', '[data-offer-heading]');
       if (pair) {
-        const policy = readCapabilityPolicy(host.dataset.capabilityPolicy);
         const edge = stageShortEdge(host.clientWidth, host.clientHeight, view.innerWidth, view.innerHeight);
         const hints = browserCapabilityHints(view);
         const start = () => {

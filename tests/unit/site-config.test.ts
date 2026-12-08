@@ -215,12 +215,12 @@ describe('astro build with an invalid site config', () => {
   }, 120_000);
 });
 
-it('passes a non-default capability deadline from site config through built Entry markup', () => {
-  const dir = configDir({ development: { ...valid('development'), capability: { deadlineMs: 725 } } });
+it('passes benchmark and scrub policy overrides from site config through built Entry markup', () => {
+  const dir = configDir({ development: { ...valid('development'), capability: { deadlineMs: 725, scrubWindowMs: 500, scrubDropShare: 0.4, scrubCooldownMs: 1000 } } });
   const out = path.join(tmpRoot, 'capability-build');
   const { run, output } = astroBuild(out, { SITE_ENV: 'development', SITE_CONFIG_DIR: dir });
   expect(run.status, output).toBe(0);
   const html = readFileSync(path.join(out, 'id/index.html'), 'utf8');
   const policy = /data-capability-policy="([^"]*)"/.exec(html)?.[1]?.replaceAll('&quot;', '"');
-  expect(readCapabilityPolicy(policy).deadlineMs).toBe(725);
+  expect(readCapabilityPolicy(policy)).toMatchObject({ deadlineMs: 725, scrubWindowMs: 500, scrubDropShare: 0.4, scrubCooldownMs: 1000 });
 }, 120_000);

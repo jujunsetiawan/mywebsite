@@ -14,7 +14,8 @@ export function mountCanvas(stage: HTMLElement) {
   let scheduled = 0;
   let paused = false;
   let pending: CanvasDraw | null = null;
-  let commit: (() => void) | undefined;
+  let commit: ((paintedAt: number) => void) | undefined;
+  let isCurrent: (() => boolean) | undefined;
   let painted = false;
   const paint = () => {
     scheduled = 0;
@@ -30,7 +31,12 @@ export function mountCanvas(stage: HTMLElement) {
       canvas.style.height = `${stage.clientHeight}px`;
       return;
     }
-    if (!context) return;
+    if (isCurrent?.() === false) return;
+    if (!context) {
+      // The static overlay can still update; no media frame was painted.
+      if (!('bitmap' in draw)) commit?.(0);
+      return;
+    }
     if ('bitmap' in draw && draw.layers && canvas.width === Math.floor(draw.drawableWidth) && canvas.height === Math.floor(draw.drawableHeight)) {
       context.clearRect(0, 0, canvas.width, canvas.height);
     } else {
@@ -67,7 +73,7 @@ export function mountCanvas(stage: HTMLElement) {
       context.fillText(String(draw.frame), 0, 1);
     }
     painted = 'bitmap' in draw;
-    commit?.();
+    commit?.(view?.performance.now() ?? 0);
   };
   const resize = () => {
     if (paused) return;
@@ -81,10 +87,11 @@ export function mountCanvas(stage: HTMLElement) {
   return {
     hasPainted: () => painted,
     resetTransform() { canvas.style.transform = 'scale(1)'; },
-    render(draw: CanvasDraw | null, onPaint?: () => void) {
+    render(draw: CanvasDraw | null, onPaint?: (paintedAt: number) => void, canPaint?: () => boolean) {
       pending = draw;
       lastDraw = draw;
       commit = onPaint;
+      isCurrent = canPaint;
       if (!paused && !scheduled && view) scheduled = view.requestAnimationFrame(paint);
     },
     discardPending() {
@@ -92,6 +99,7 @@ export function mountCanvas(stage: HTMLElement) {
       scheduled = 0;
       pending = lastDraw = null;
       commit = undefined;
+      isCurrent = undefined;
     },
     setPaused(value: boolean) {
       paused = value;

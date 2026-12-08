@@ -6,6 +6,7 @@ import { buildTimeline } from '../../src/film/core/timeline.ts';
 import { deriveRanges } from '../../src/film/core/beat-map.ts';
 import { isManifest } from '../../src/film/core/manifest-types.ts';
 import manifest from '../../content/asset-manifest.json';
+import { selectAsset } from '../../src/film/core/assets.ts';
 
 it.each([
   [390, 20, {}, 'cinematic', '720'],
@@ -24,8 +25,93 @@ it.each([
 });
 
 it('defaults invalid stage policy and falls back to viewport when not laid out', () => {
-  expect(capability.readCapabilityPolicy?.('{"deadlineMs":0}')).toEqual({ deadlineMs: 2500, memoryFloorGiB: 1, phoneShortEdgePx: 700, maxMeanMs: 1000 / 30 });
+  expect(capability.readCapabilityPolicy?.('{"deadlineMs":0}')).toEqual({ deadlineMs: 2500, memoryFloorGiB: 1, phoneShortEdgePx: 700, maxMeanMs: 1000 / 30,
+    scrubWindowMs: 2000, scrubDropShare: 0.25, scrubCooldownMs: 3000 });
   expect(capability.stageShortEdge?.(100, 0, 844, 390)).toBe(390);
+});
+
+it('accepts valid scrub policy overrides without accepting impossible shares or durations', () => {
+  expect(capability.readCapabilityPolicy('{"scrubWindowMs":400,"scrubDropShare":0.5,"scrubCooldownMs":800}'))
+    .toMatchObject({ scrubWindowMs: 400, scrubDropShare: 0.5, scrubCooldownMs: 800 });
+  expect(capability.readCapabilityPolicy('{"scrubWindowMs":0,"scrubDropShare":1.1,"scrubCooldownMs":0.5}'))
+    .toMatchObject({ scrubWindowMs: 2000, scrubDropShare: 0.25, scrubCooldownMs: 3000 });
+});
+
+it('requires a full window, treats near-30 fps as healthy, and ages out isolated spikes', () => {
+  const scrub = capability.createScrubMonitor?.();
+  let at = 0;
+  const paint = (ms: number) => scrub?.paint(at += ms, '1080');
+  expect(paint(0)).toBeNull();
+  for (let i = 0; i < 5; i++) expect(paint(66)).toBeNull();
+  for (let i = 0; i < 80; i++) expect(paint(34)).toBeNull();
+  let step: '540' | '720' | '1080' | null = null;
+  for (let i = 0; i < 40 && step === null; i++) step = paint(50) ?? null;
+  expect(step).toBe('720');
+});
+
+it('requires strictly more than a quarter dropped intervals', () => {
+  const scrub = capability.createScrubMonitor?.();
+  let at = 0;
+  scrub?.paint(at, '1080');
+  for (let i = 0; i < 80; i++) expect(scrub?.paint(at += i % 4 === 0 ? 40 : 20, '1080')).toBeNull();
+  expect(scrub?.paint(at += 40, '1080')).toBeNull();
+  expect(scrub?.paint(at += 40, '1080')).toBe('720');
+});
+
+it('excludes paused time, refills during cooldown, and stops at the floor', () => {
+  const scrub = capability.createScrubMonitor?.();
+  let at = 0;
+  scrub?.paint(at, '1080');
+  for (let i = 0; i < 20; i++) expect(scrub?.paint(at += 50, '1080')).toBeNull();
+  scrub?.breakContinuity();
+  expect(scrub?.paint(at += 8000, '1080')).toBeNull();
+  for (let i = 0; i < 19; i++) expect(scrub?.paint(at += 50, '1080')).toBeNull();
+  expect(scrub?.paint(at += 50, '1080')).toBe('720');
+  expect(scrub?.paint(at, '720')).toBeNull();
+  for (let i = 0; i < 59; i++) expect(scrub?.paint(at += 50, '720')).toBeNull();
+  expect(scrub?.paint(at += 50, '720')).toBe('540');
+  for (let i = 0; i < 100; i++) expect(scrub?.paint(at += 50, '540')).toBeNull();
+});
+
+it('requires a fresh window after a step even if the cooldown has already elapsed', () => {
+  const scrub = capability.createScrubMonitor?.();
+  scrub?.paint(0, '1080');
+  for (let at = 50; at < 2000; at += 50) scrub?.paint(at, '1080');
+  expect(scrub?.paint(2000, '1080')).toBe('720');
+  scrub?.paint(6000, '720');
+  for (let at = 6050; at < 8000; at += 50) expect(scrub?.paint(at, '720')).toBeNull();
+  expect(scrub?.paint(8000, '720')).toBe('540');
+  scrub?.reset();
+  scrub?.paint(8000, '720');
+  for (let at = 8050; at < 10000; at += 50) expect(scrub?.paint(at, '720')).toBeNull();
+  expect(scrub?.paint(10000, '720')).toBe('540');
+});
+
+it('keeps the adaptive ceiling through motion and rotation and restores the benchmark only on manual return', () => {
+  if (!isManifest(manifest)) throw new Error('Expected the checked-in asset manifest');
+  const timeline = buildTimeline({ beats: deriveRanges([{
+    id: 'I.1', scrollWeight: 1, shotIds: [manifest.shots[0]!.id], holdReason: 'none', hubLighting: 'dawn', cueIds: [],
+  }]) }, manifest)!;
+  const store = createFilmStore(timeline);
+  const selected = () => {
+    const { tier: mode, motion, aspect, assetTier: requestedTier } = store.getSnapshot();
+    return selectAsset({ mode, motion, aspect, requestedTier });
+  };
+  store.publishCapability({ mode: 'cinematic', tier: '1080', uaLabel: 'Other / Other' });
+  store.setAssetTier('540');
+  store.setTier('cinematic');
+  store.setMotion('reduced');
+  store.setMotion('full');
+  store.setAspect('9x16');
+  expect(selected()).toMatchObject({ tier: '540', aspect: '9x16' });
+  store.setAspect('16x9');
+  expect(selected()).toMatchObject({ tier: '540', aspect: '16x9' });
+  store.setTier('lite');
+  store.setAspect('9x16');
+  store.setTier('cinematic');
+  expect(selected()).toMatchObject({ tier: '720', aspect: '9x16' });
+  store.setAspect('16x9');
+  expect(selected()).toMatchObject({ tier: '1080', aspect: '16x9' });
 });
 
 it('rejects stage policy values a browser timer cannot represent', () => {
