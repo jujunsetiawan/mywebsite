@@ -4,7 +4,7 @@ import { validateManifest } from './schema.ts';
 
 try {
   const manifest: unknown = JSON.parse(readFileSync('content/asset-manifest.json', 'utf8'));
-  const map = parse(readFileSync('content/beat-map/film.yaml', 'utf8')) as { beats: { id: string; shotIds: string[] }[] };
+  const map = parse(readFileSync('content/beat-map/film.yaml', 'utf8')) as { beats: { id: string; shotIds: string[]; cueIds?: string[] }[] };
   const result = validateManifest(manifest, map.beats);
   console.log('Estimate: each distinct object fetched once for a fixed tier/aspect; re-fetches, retries and switches are not counted. Runtime budget requires measurement.');
   for (const [variant, count] of Object.entries(result.counts)) console.log(`${variant}: ${count} requests`);

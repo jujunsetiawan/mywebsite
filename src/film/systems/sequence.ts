@@ -2,6 +2,7 @@ import type { FilmSnapshot } from '../core/store.ts';
 import type { TimelineFrame } from '../core/timeline.ts';
 import { aspectRatio, resolveViewport } from '../core/viewport.ts';
 import type { FrameSystem, StageGeometry } from './frame.ts';
+import type { FlashDraw } from './flash.ts';
 import { describeAmbient } from './ambient.ts';
 export type { StageGeometry } from './frame.ts';
 
@@ -11,6 +12,7 @@ export interface PlaceholderDraw {
   drawableWidth: number;
   drawableHeight: number;
   ambient?: ReturnType<typeof describeAmbient>;
+  flash?: FlashDraw | null;
 }
 
 const COLORS: Record<string, string> = {

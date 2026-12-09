@@ -119,4 +119,28 @@ describe('manifest validation', () => {
       expect(validateManifest(m, beats).errors.join(' ')).toMatch(/monitorFrames/);
     }
   });
+  it('rejects a beacon stage over the ten-degree area limit', () => {
+    const m: any = manifest();
+    m.shots[0].beaconAnchors = { '16x9': [[[[0, 0], [1, 0], [1, 1], [0, 1]]]] };
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/beacon stage 0.*limit/);
+  });
+  it('requires beacon anchors in both aspects when a shot declares the beacons cue', () => {
+    const m: any = manifest();
+    m.shots[0].flashCues = ['beacons'];
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/beacons cue requires 16x9 beacon anchors/);
+    m.shots[0].beaconAnchors = { '16x9': [[[[0.1, 0.1], [0.135, 0.1], [0.135, 0.135], [0.1, 0.135]]]] };
+    expect(validateManifest(m, beats).errors.join(' ')).toMatch(/beacons cue requires 9x16 beacon anchors/);
+  });
+  it('rejects a self-intersecting flash quad that the runtime would refuse', () => {
+    const m: any = structuredClone(committed);
+    m.shots[0].effectMask['16x9'] = [[0.1, 0.1], [0.3, 0.3], [0.3, 0.1], [0.1, 0.3]];
+    expect(validateManifest(m, m.shots.map((shot: any) => ({ id: shot.id, shotIds: [shot.id] }))).errors.join(' '))
+      .toMatch(/effectMask.*convex/);
+  });
+  it('requires beat cueIds and shot flashCues to agree', () => {
+    const m: any = manifest();
+    m.shots[0].flashCues = ['lightning'];
+    expect(validateManifest(m, [{ id: 'I.1', shotIds: ['act-one'], cueIds: ['alarm-pulse'] }]).errors.join(' ')).toMatch(/declared but not on any shot/);
+    expect(validateManifest(m, [{ id: 'I.1', shotIds: ['act-one'], cueIds: [] }]).errors.join(' ')).toMatch(/not declared on beat/);
+  });
 });

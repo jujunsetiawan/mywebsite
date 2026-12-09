@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { deepMerge, loadSiteConfig, resolveSiteEnv, SiteConfigError } from '../../config/load.ts';
-import { beaconToken, isIndexable, SITE_ENVS, type SiteConfig } from '../../config/site.schema.ts';
+import { beaconToken, isIndexable, SITE_ENVS, siteConfigSchema, type SiteConfig } from '../../config/site.schema.ts';
 import { readCapabilityPolicy } from '../../src/film/core/capability.ts';
 import { astroBuild } from './helpers/astro-build.ts';
 
@@ -224,3 +224,11 @@ it('passes benchmark and scrub policy overrides from site config through built E
   const policy = /data-capability-policy="([^"]*)"/.exec(html)?.[1]?.replaceAll('&quot;', '"');
   expect(readCapabilityPolicy(policy)).toMatchObject({ deadlineMs: 725, scrubWindowMs: 500, scrubDropShare: 0.4, scrubCooldownMs: 1000 });
 }, 120_000);
+
+it('accepts a bounded flash policy and rejects unsafe values', () => {
+  const base = { ...valid('development'), flash: { rampMs: 120, pulseMs: 220, opacity: 0.55, color: '#F4F1E8', alarmHz: 1.4, intrusionHz: 1 } };
+  expect(siteConfigSchema.safeParse(base).success).toBe(true);
+  for (const flash of [{ color: '#ffffff' }, { alarmHz: 3 }, { intrusionHz: 0 }, { opacity: 2 }, { rampMs: -1 }, { pulseMs: 0 }]) {
+    expect(siteConfigSchema.safeParse({ ...base, flash }).success, JSON.stringify(flash)).toBe(false);
+  }
+});

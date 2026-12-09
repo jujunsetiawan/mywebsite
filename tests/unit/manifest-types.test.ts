@@ -63,6 +63,18 @@ it.each([{ frameCount: 0 }, { frameCount: 1.5 }, { authoringFps: -1 }, { authori
     expect(isManifest({ ...manifest, shots: [{ ...manifest.shots[0], ...edit }] })).toBe(false);
   });
 
+it('validates optional effect masks and staged beacon anchors', () => {
+  const shot = manifest.shots[0]!;
+  expect(isManifest({ ...manifest, shots: [{ ...shot, effectMask: { '16x9': [[0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]] } }] })).toBe(true);
+  expect(isManifest({ ...manifest, shots: [{ ...shot, beaconAnchors: { '9x16': [[[[0.1, 0.1], [0.135, 0.1], [0.135, 0.135], [0.1, 0.135]]]] } }] })).toBe(true);
+  for (const edit of [
+    { effectMask: { '16x9': [[0, 0], [2, 0], [2, 2], [0, 2]] } },
+    { effectMask: { square: [[0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]] } },
+    { beaconAnchors: { '16x9': [] } },
+    { beaconAnchors: { '16x9': [[[[0, 0], [0.1, 0.1], [0.1, 0], [0, 0.1]]]] } },
+  ]) expect(isManifest({ ...manifest, shots: [{ ...shot, ...edit }] })).toBe(false);
+});
+
 it('ships a valid declared non-flashing ambient loop', () => {
   const loops = manifest.shots.flatMap(shot => 'ambient' in shot ? [shot.ambient] : []);
   expect(loops.length).toBeGreaterThan(0);

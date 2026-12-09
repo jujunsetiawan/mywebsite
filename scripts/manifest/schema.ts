@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isLiteStack } from '../../src/film/core/manifest-types.ts';
+import { isLiteStack, isQuad } from '../../src/film/core/manifest-types.ts';
 
 export const URL_PATTERN = '<media-base>/<mediaVersion>/<shot-id>/<aspect>/<tier>/chunk-NNNN.bin';
 const aspects = ['16x9', '9x16'] as const;
@@ -13,8 +13,15 @@ const positive = z.number().int().positive();
 const tier = z.strictObject({ tier: z.enum(['1080', '720', '540']), width: positive, height: positive, totalBytes: positive, chunkBytes: z.array(positive).min(1) });
 const variant = z.strictObject({ aspect: z.enum(aspects), frameCount: positive, tiers: z.array(tier) });
 const ambient = z.strictObject({ id, frameCount: positive, fps: z.number().positive(), breathAmplitude: z.number().min(0).max(1), breathFrequency: z.number().nonnegative(), flashCapable: z.boolean().optional() });
-const point = z.tuple([z.number(), z.number()]);
+const point = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]);
+const quad = z.tuple([point, point, point, point]);
 const layer = z.strictObject({ url: z.string(), depth: z.number(), factor: z.number(), monitor: z.tuple([point, point, point, point]).optional() });
+const convexQuad = quad.refine(isQuad, 'must be a convex non-self-intersecting quad');
+const effectMask = z.strictObject({ '16x9': convexQuad.optional(), '9x16': convexQuad.optional() });
+const beaconAnchors = z.strictObject({
+  '16x9': z.array(z.array(convexQuad).min(1)).min(1).optional(),
+  '9x16': z.array(z.array(convexQuad).min(1)).min(1).optional(),
+});
 const shot = z.strictObject({
   id, act: z.string().regex(/^[IVX]+$/), frameCount: positive, authoringFps: positive,
   chunkSize: z.literal(72), chunkCount: positive, urlPattern: z.literal(URL_PATTERN), aspects: z.array(variant),
@@ -23,11 +30,24 @@ const shot = z.strictObject({
   liteLayers: z.strictObject({ '16x9': z.array(layer), '9x16': z.array(layer) }),
   flashMarkers: z.array(z.number().int()),
   flashCues: z.array(z.enum(['lightning', 'alarm-pulse', 'intrusion-blink', 'beacons', 'phone-glow', 'crt-line'])).optional(),
+  effectMask: effectMask.optional(),
+  beaconAnchors: beaconAnchors.optional(),
 });
 const slice = z.strictObject({ offset: z.number().int().nonnegative(), length: positive });
 const auxiliary = { url: z.string(), totalBytes: positive, slices: z.array(slice).min(1) };
 export const ManifestSchema = z.strictObject({ schemaVersion: z.literal(1), mediaVersion: z.string().regex(/^[a-z0-9][a-z0-9.-]*$/).refine(v => v !== 'latest'), assetTier: z.literal('placeholder'), shots: z.array(shot).min(1), bench: z.strictObject(auxiliary).optional(), ambientClips: z.array(z.strictObject({ act: z.string().regex(/^[IVX]+$/), id, fps: positive, ...auxiliary })).optional() });
-type Beat = { id: string; shotIds: string[] };
+type Beat = { id: string; shotIds: string[]; cueIds?: string[] };
+const AREA_LIMIT_PX = 341 * 256 * 0.25;
+
+function quadArea([a, b, c, d]: readonly (readonly [number, number])[]): number {
+  return Math.abs(
+    a[0] * b[1] - b[0] * a[1] +
+    b[0] * c[1] - c[0] * b[1] +
+    c[0] * d[1] - d[0] * c[1] +
+    d[0] * a[1] - a[0] * d[1],
+  ) / 2;
+}
+
 export function validateManifest(input: unknown, beats: readonly Beat[]) {
   const parsed = ManifestSchema.safeParse(input);
   const errors: string[] = [];
@@ -71,6 +91,12 @@ export function validateManifest(input: unknown, beats: readonly Beat[]) {
       const found = m.shots.find(s => s.id === shotId);
       if (found && found.act !== act) errors.push(`beat ${beat.id}: shot ${shotId} belongs to act ${found.act}`);
     }
+    if (beat.cueIds !== undefined) {
+      const declared = new Set(beat.cueIds);
+      const shotCues = new Set<string>(beat.shotIds.flatMap(shotId => m.shots.find(s => s.id === shotId)?.flashCues ?? []));
+      for (const cue of declared) if (!shotCues.has(cue)) errors.push(`beat ${beat.id}: cue ${cue} declared but not on any shot`);
+      for (const cue of shotCues) if (!declared.has(cue)) errors.push(`beat ${beat.id}: shot cue ${cue} not declared on beat`);
+    }
   }
   for (const s of m.shots) {
     if (seen.has(s.id)) errors.push(`duplicate shot ${s.id}`);
@@ -79,6 +105,15 @@ export function validateManifest(input: unknown, beats: readonly Beat[]) {
     const label = beats.filter(b => b.shotIds.includes(s.id)).map(b => b.id).join(', ') || s.id;
     if (s.chunkCount !== Math.ceil(s.frameCount / 72)) errors.push(`${s.id}: chunkCount must equal ceil(frameCount / 72)`);
     for (const marker of s.flashMarkers) if (marker < 0 || marker >= s.frameCount) errors.push(`${s.id}: flash marker ${marker} outside 0..${s.frameCount - 1}`);
+    if (s.beaconAnchors) for (const [aspect, stages] of Object.entries(s.beaconAnchors)) {
+      for (const [index, stage] of (stages ?? []).entries()) {
+        const area = stage.reduce((sum, beacon) => sum + quadArea(beacon), 0) * 1024 * 768;
+        if (area > AREA_LIMIT_PX) errors.push(`${s.id} ${aspect}: beacon stage ${index} covers ${Math.round(area)}px², limit ${AREA_LIMIT_PX}px²`);
+      }
+    }
+    if ((s.flashCues ?? []).includes('beacons')) {
+      for (const aspect of aspects) if (!s.beaconAnchors?.[aspect]?.length) errors.push(`${s.id}: beacons cue requires ${aspect} beacon anchors`);
+    }
     for (const aspect of aspects) {
       const variants = s.aspects.filter(a => a.aspect === aspect);
       if (variants.length !== 1) { errors.push(`${s.id}: expected exactly one ${aspect} variant`); continue; }

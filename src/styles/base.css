@@ -603,6 +603,12 @@ html[data-fit="screen"] .film-stage { height: calc(100dvh - (var(--bar-h) * 2));
   white-space: pre-wrap;
   user-select: text;
   pointer-events: auto;
+  transition: color 120ms linear, text-shadow 120ms linear;
+}
+
+.terminal-screen[data-flash="intrusion-blink"] {
+  color: var(--flash-color, var(--scene-lightning));
+  text-shadow: 0 0 10px var(--flash-color, var(--scene-lightning));
 }
 
 .film-scroll-spacer {

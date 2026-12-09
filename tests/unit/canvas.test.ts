@@ -4,7 +4,10 @@ import { mountCanvas } from '../../src/film/adapters/canvas.ts';
 function fixture(contextAvailable = true) {
   const callbacks = new Map<number, FrameRequestCallback>();
   const listeners = new Map<string, () => void>();
-  const context = { fillStyle: '', font: '', fillRect: vi.fn(), fillText: vi.fn(), drawImage: vi.fn() };
+  const context = {
+    fillStyle: '', font: '', fillRect: vi.fn(), fillText: vi.fn(), drawImage: vi.fn(), fill: vi.fn(),
+    save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), clip: vi.fn(),
+  };
   const canvas = {
     width: 0,
     height: 0,
@@ -107,6 +110,39 @@ it('draws declared grain and applies the bounded picture transform', () => {
   expect(canvas.style.transform).toBe('scale(1.01)');
 });
 
+it('clips normalized lightning to the manifest mask over the frame', () => {
+  const { adapter, callbacks, context } = fixture();
+  adapter.render({ color: '#111', frame: 0, drawableWidth: 400, drawableHeight: 200,
+    flash: { cueId: 'lightning', kind: 'lightning', color: '#F4F1E8', opacity: 0.5, envelope: 1, fullFrame: false, text: false,
+      mask: [[0.2, 0.2], [0.4, 0.2], [0.4, 0.5], [0.2, 0.5]] } });
+  callbacks.get(1)!(0);
+  expect(context.moveTo).toHaveBeenCalledWith(80, 40);
+  expect(context.lineTo).toHaveBeenCalledWith(160, 100);
+  expect(context.clip).toHaveBeenCalled();
+  expect(context.fillRect).toHaveBeenCalledWith(0, 0, 400, 200);
+  expect((context as any).globalAlpha).toBe(1);
+  expect((context as any).fillStyle).toBe('#ffffff');
+});
+
+it('fills beacon quads as polygons', () => {
+  const { adapter, callbacks, context } = fixture();
+  adapter.render({ color: '#111', frame: 0, drawableWidth: 400, drawableHeight: 200,
+    flash: { cueId: 'beacons', kind: 'beacons', color: '#F4F1E8', opacity: 0.5, envelope: 1, fullFrame: false, text: false,
+      quads: [[[0.1, 0.1], [0.135, 0.1], [0.135, 0.135], [0.1, 0.135]], [[0.2, 0.2], [0.235, 0.2], [0.235, 0.235], [0.2, 0.235]]] } });
+  callbacks.get(1)!(0);
+  expect(context.fill).toHaveBeenCalledTimes(2);
+  expect(context.moveTo).toHaveBeenCalledWith(40, 20);
+});
+
+it('leaves intrusion text to the DOM overlay', () => {
+  const { adapter, callbacks, context } = fixture();
+  adapter.render({ color: '#111', frame: 0, drawableWidth: 400, drawableHeight: 200,
+    flash: { cueId: 'intrusion-blink', kind: 'intrusion-blink', color: '#F4F1E8', opacity: 0.5, envelope: 1, fullFrame: false, text: true } });
+  callbacks.get(1)!(0);
+  expect(context.fillRect).toHaveBeenCalledTimes(1);
+  expect(context.fillRect).toHaveBeenCalledWith(0, 0, 400, 200);
+});
+
 it('commits only the latest accompanying overlay update with its canvas paint', () => {
   const { adapter, callbacks, canvas } = fixture();
   const updates: string[] = [];
@@ -126,6 +162,27 @@ it('commits the latest overlay when the canvas context is unavailable', () => {
   expect(updates).toEqual([]);
   callbacks.get(1)!(0);
   expect(updates).toEqual(['latest']);
+});
+
+it('paints bitmap flash masks and beacon quads in device pixels', () => {
+  const { adapter, callbacks, context } = fixture();
+  const bitmap = { width: 16, height: 9 } as ImageBitmap;
+  adapter.render({
+    bitmap, drawableWidth: 400, drawableHeight: 200, x: 10, y: 20, width: 200, height: 100, dpr: 2,
+    flash: {
+      cueId: 'lightning', kind: 'lightning', color: '#F4F1E8', opacity: 0.4, envelope: 0.5, fullFrame: false, text: false,
+      mask: [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.4]],
+      quads: [[[0.2, 0.2], [0.4, 0.2], [0.4, 0.4], [0.2, 0.4]]],
+    },
+  });
+  callbacks.get(1)!(0);
+  expect(context.fillStyle).toBe('#F4F1E8');
+  expect(context.clip).toHaveBeenCalledOnce();
+  expect(context.fillRect).toHaveBeenCalledWith(0, 0, 400, 200);
+  expect(context.fill).toHaveBeenCalledOnce();
+  const points = context.moveTo.mock.calls.map(([x, y]: number[]) => [x, y]);
+  expect(points).toContainEqual([expect.closeTo(60), expect.closeTo(60)]);
+  expect(points).toContainEqual([expect.closeTo(100), expect.closeTo(80)]);
 });
 
 it('does not draw or report a paint when the queued candidate is invalidated', () => {

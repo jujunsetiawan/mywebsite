@@ -85,6 +85,7 @@ const initialCopy = JSON.stringify(await filmResources(lang)).replaceAll('<', '\
     data-decoded-byte-capacity={site.decodedByteCapacity ?? 67108864}
     data-asset-not-ready-timeout-ms={site.assetNotReadyTimeoutMs}
     data-capability-policy={JSON.stringify(site.capability ?? {})}
+    data-flash-policy={JSON.stringify(site.flash ?? {})}
     data-monitor-text={film.cues.find(cue => cue.key === 'film.mirror.three')?.text[lang]}
     data-i18n-attr="data-monitor-text:film.mirror.three"
     aria-hidden="true"

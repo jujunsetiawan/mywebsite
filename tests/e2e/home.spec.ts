@@ -413,6 +413,7 @@ for (const lang of ['id', 'en'] as const) {
     ]);
   });
   test(`/${lang}/ reproduces the placeholder after scrolling forward and back`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await useLegacyFilm(page);
     await page.goto(`/${lang}/`);
     await page.locator('[data-entry-start]').click();

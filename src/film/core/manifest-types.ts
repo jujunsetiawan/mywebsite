@@ -4,12 +4,22 @@ export interface MonitorFrames { frames: Quad[] }
 export interface AmbientLoop { id: string; frameCount: number; fps: number; breathAmplitude: number; breathFrequency: number; flashCapable?: boolean }
 export type Aspect = '16x9' | '9x16';
 export type MediaTier = '1080' | '720' | '540';
-export type FlashCue = 'lightning' | 'alarm-pulse' | 'intrusion-blink' | 'beacons' | 'phone-glow' | 'crt-line';
+export const FLASH_CUES = ['lightning', 'alarm-pulse', 'intrusion-blink', 'beacons', 'phone-glow', 'crt-line'] as const;
+export type FlashCue = (typeof FLASH_CUES)[number];
 export interface MediaVariant { aspect: Aspect; frameCount: number; tiers: { tier: MediaTier; width: number; height: number; totalBytes: number; chunkBytes: number[] }[] }
 export interface MediaChunk { url: string; totalBytes: number; slices: { offset: number; length: number }[] }
-export interface ManifestShot { id: string; frameCount: number; authoringFps: number; monitorFrames?: string; ambient?: AmbientLoop }
+export interface ManifestShot {
+  id: string;
+  frameCount: number;
+  authoringFps: number;
+  monitorFrames?: string;
+  ambient?: AmbientLoop;
+  effectMask?: Partial<Record<Aspect, Quad>>;
+  beaconAnchors?: Partial<Record<Aspect, Quad[][]>>;
+  flashCues?: FlashCue[];
+}
 export interface LiteLayer { url: string; depth: number; factor: number; monitor?: Quad }
-export interface MediaShot extends ManifestShot { act: string; chunkSize: 72; chunkCount: number; urlPattern: string; aspects: MediaVariant[]; plates: Record<Aspect, string>; liteLayers: Record<Aspect, LiteLayer[]>; flashMarkers: number[]; flashCues?: FlashCue[] }
+export interface MediaShot extends ManifestShot { act: string; chunkSize: 72; chunkCount: number; urlPattern: string; aspects: MediaVariant[]; plates: Record<Aspect, string>; liteLayers: Record<Aspect, LiteLayer[]>; flashMarkers: number[] }
 export interface Manifest { schemaVersion: 1; mediaVersion: string; assetTier: 'placeholder'; shots: ManifestShot[]; bench?: MediaChunk; ambientClips?: (MediaChunk & { act: string; id: string; fps: number })[] }
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -33,7 +43,7 @@ export function isManifest(v: unknown): v is Manifest {
   const ids = new Set<string>();
   for (const shot of v.shots) {
     if (v.mediaVersion === 'placeholder-v1' && record(shot) &&
-        !['act', 'chunkSize', 'chunkCount', 'urlPattern', 'aspects', 'plates', 'liteLayers', 'flashMarkers', 'flashCues'].some(k => k in shot)) {
+        !['act', 'chunkSize', 'chunkCount', 'urlPattern', 'aspects', 'plates', 'liteLayers', 'flashMarkers', 'flashCues', 'effectMask', 'beaconAnchors'].some(k => k in shot)) {
       if (typeof shot.id !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(shot.id) || ids.has(shot.id) ||
           !positiveInt(shot.frameCount) || !positiveInt(shot.authoringFps) ||
           (shot.monitorFrames !== undefined && (typeof shot.monitorFrames !== 'string' || !/^\/film-frames\/[a-z0-9-]+\.json$/.test(shot.monitorFrames))) ||
@@ -48,7 +58,9 @@ export function isManifest(v: unknown): v is Manifest {
         !Array.isArray(shot.aspects) || !shot.aspects.every(isVariant) || !record(shot.plates) || !record(shot.liteLayers) ||
         !['16x9', '9x16'].every(a => typeof (shot.plates as Record<string, unknown>)[a] === 'string' && isLiteStack((shot.liteLayers as Record<string, unknown>)[a], `${v.mediaVersion}/${shot.id}/${a}`)) ||
         !Array.isArray(shot.flashMarkers) || !shot.flashMarkers.every(n => Number.isSafeInteger(n) && n >= 0 && n < (shot.frameCount as number)) ||
-        (shot.flashCues !== undefined && (!Array.isArray(shot.flashCues) || !shot.flashCues.every(c => ['lightning', 'alarm-pulse', 'intrusion-blink', 'beacons', 'phone-glow', 'crt-line'].includes(c)))) ||
+        (shot.flashCues !== undefined && (!Array.isArray(shot.flashCues) || !shot.flashCues.every(c => (FLASH_CUES as readonly string[]).includes(c)))) ||
+        (shot.effectMask !== undefined && !isEffectMask(shot.effectMask)) ||
+        (shot.beaconAnchors !== undefined && !isBeaconAnchors(shot.beaconAnchors)) ||
         (shot.monitorFrames !== undefined && (typeof shot.monitorFrames !== 'string' || !/^\/film-frames\/[a-z0-9-]+\.json$/.test(shot.monitorFrames))) ||
         (shot.ambient !== undefined && !isAmbientLoop(shot.ambient))) return false;
     ids.add(shot.id);
@@ -109,3 +121,18 @@ export function isMonitorFrames(value: unknown, count: number): value is Monitor
     });
   });
 }
+
+export function isQuad(value: unknown): value is Quad {
+  return isMonitorFrames({ frames: [value] }, 1);
+}
+
+function isEffectMask(value: unknown): value is Partial<Record<Aspect, Quad>> {
+  return record(value) && Object.keys(value).every(key => key === '16x9' || key === '9x16') &&
+    Object.values(value).every(isQuad);
+}
+
+function isBeaconAnchors(value: unknown): value is Partial<Record<Aspect, Quad[][]>> {
+  return record(value) && Object.keys(value).every(key => key === '16x9' || key === '9x16') &&
+    Object.values(value).every(stages => Array.isArray(stages) && stages.length > 0 && stages.every(stage => Array.isArray(stage) && stage.length > 0 && stage.every(isQuad)));
+}
+

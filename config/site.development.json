@@ -3,6 +3,14 @@
     "productionOrigin":  "https://jun-portfolio.jujunsetiawan10.workers.dev",
     "mediaBase":  "/media",
     "decodedByteCapacity": 67108864,
+    "flash":  {
+                  "rampMs":  120,
+                  "pulseMs":  220,
+                  "opacity":  0.55,
+                  "color":  "#F4F1E8",
+                  "alarmHz":  1.4,
+                  "intrusionHz":  1
+              },
     "analyticsToken":  null,
     "contact":  {
                     "endpoint":  "https://api.web3forms.com/submit",

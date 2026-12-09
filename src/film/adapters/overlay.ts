@@ -1,4 +1,5 @@
 import type { PlaceholderOverlay } from '../systems/overlays.ts';
+import type { FlashDraw } from '../systems/flash.ts';
 import { monitorMatrix, resolveViewport, type ViewportTransform } from '../core/viewport.ts';
 import type { Quad } from '../core/manifest-types.ts';
 
@@ -37,5 +38,13 @@ export function mountOverlay(stage: HTMLElement) {
       monitor.style.transform = `matrix3d(${matrix.join(',')})`;
       monitor.hidden = false;
     } catch { monitor.hidden = true; }
+  }, renderFlash(draw: FlashDraw | null) {
+    if (!draw || !draw.text) {
+      delete monitor.dataset.flash;
+      monitor.style.removeProperty('--flash-color');
+      return;
+    }
+    monitor.dataset.flash = draw.cueId;
+    monitor.style.setProperty('--flash-color', draw.color);
   } };
 }

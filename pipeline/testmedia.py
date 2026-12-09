@@ -55,6 +55,10 @@ def manifest_shot(shot_id: str, act: str, version: str, chunk_bytes: dict, quads
     if shot_id == 'act-one':
         item['ambient'] = {'id': 'grain', 'frameCount': 8, 'fps': 6,
                            'breathAmplitude': 0.006, 'breathFrequency': 0.12}
+        item['effectMask'] = {aspect: quads[(shot_id, aspect)][0]
+                              for aspect in ('16x9', '9x16') if quads[(shot_id, aspect)][0] is not None}
+    if shot_id == 'act-four':
+        item['beaconAnchors'] = {aspect: beacon_anchors(aspect) for aspect in ('16x9', '9x16')}
     return item
 
 
@@ -76,6 +80,19 @@ SHOTS = (('act-one', 'I'), ('act-two', 'II'), ('act-three', 'III'),
          ('act-four', 'IV'), ('act-five', 'V'), ('offer', 'V'))
 TIERS = {'16x9': ('1080', '720', '540'), '9x16': ('720', '540')}
 QUAD = [[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]]
+BEACON_SIZE = 0.035
+BEACON_POINTS = {
+    '16x9': ((0.10, 0.20), (0.22, 0.20), (0.34, 0.20), (0.46, 0.20), (0.58, 0.20),
+             (0.70, 0.20), (0.82, 0.20), (0.16, 0.30), (0.52, 0.32), (0.76, 0.28)),
+    '9x16': ((0.16, 0.16), (0.38, 0.16), (0.60, 0.16), (0.80, 0.16), (0.26, 0.28),
+             (0.50, 0.26), (0.72, 0.30), (0.20, 0.40), (0.44, 0.42), (0.66, 0.38)),
+}
+
+
+def beacon_anchors(aspect: str) -> list[list[list[list[float]]]]:
+    quads = [[[x, y], [x + BEACON_SIZE, y], [x + BEACON_SIZE, y + BEACON_SIZE], [x, y + BEACON_SIZE]]
+             for x, y in BEACON_POINTS[aspect]]
+    return [quads[:1], quads[:2], quads]
 
 
 def source_indices():

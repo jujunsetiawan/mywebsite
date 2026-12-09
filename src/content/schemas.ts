@@ -61,7 +61,7 @@ const beat = z.strictObject({
   shotIds: z.array(slug).min(1),
   holdReason: z.literal('none'),
   hubLighting: z.enum(['night-rain', 'night-clear', 'dawn', 'morning']),
-  cueIds: z.tuple([]),
+  cueIds: z.array(slug).default([]),
 });
 export type Beat = z.infer<typeof beat>;
 export const beatMapSchema = z.strictObject({

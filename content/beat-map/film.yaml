@@ -1,9 +1,9 @@
 defaults:
   stillCrossfade: 0.04
 beats:
-  - { id: I.1, scrollWeight: 1, shotIds: [act-one], holdReason: none, hubLighting: night-rain, cueIds: [] }
-  - { id: II.1, scrollWeight: 2, shotIds: [act-two], holdReason: none, hubLighting: night-rain, cueIds: [] }
-  - { id: III.1, scrollWeight: 2, shotIds: [act-three], holdReason: none, hubLighting: night-clear, cueIds: [] }
-  - { id: IV.1, scrollWeight: 1, shotIds: [act-four], holdReason: none, hubLighting: dawn, cueIds: [] }
-  - { id: V.1, scrollWeight: 1, shotIds: [act-five], holdReason: none, hubLighting: morning, cueIds: [] }
-  - { id: offer, scrollWeight: 1, shotIds: [offer], holdReason: none, hubLighting: morning, cueIds: [] }
+  - { id: I.1, scrollWeight: 1, shotIds: [act-one], holdReason: none, hubLighting: night-rain, cueIds: [lightning] }
+  - { id: II.1, scrollWeight: 2, shotIds: [act-two], holdReason: none, hubLighting: night-rain, cueIds: [alarm-pulse] }
+  - { id: III.1, scrollWeight: 2, shotIds: [act-three], holdReason: none, hubLighting: night-clear, cueIds: [intrusion-blink] }
+  - { id: IV.1, scrollWeight: 1, shotIds: [act-four], holdReason: none, hubLighting: dawn, cueIds: [beacons] }
+  - { id: V.1, scrollWeight: 1, shotIds: [act-five], holdReason: none, hubLighting: morning, cueIds: [phone-glow] }
+  - { id: offer, scrollWeight: 1, shotIds: [offer], holdReason: none, hubLighting: morning, cueIds: [crt-line] }

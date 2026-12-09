@@ -53,6 +53,16 @@ export const siteConfigSchema = z.strictObject({
     scrubCooldownMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   }).optional(),
   analyticsToken: z.string().trim().min(1, 'must be a non-empty string or null').nullable(),
+  flash: z.strictObject({
+    rampMs: z.number().int().min(0).max(2_000).optional(),
+    pulseMs: z.number().int().min(1).max(5_000).optional(),
+    opacity: z.number().min(0).max(1).optional(),
+    color: z.string().regex(/^#[0-9a-f]{6}$/i, { error: 'must be a six-digit hex color' })
+      .refine(value => value.toLowerCase() !== '#ffffff', 'must not be #ffffff')
+      .optional(),
+    alarmHz: z.number().min(0.1).max(2).optional(),
+    intrusionHz: z.number().min(0.1).max(2).optional(),
+  }).optional(),
   contact,
   features: z.strictObject({
     hubLinks: z.boolean(),

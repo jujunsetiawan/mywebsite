@@ -27,6 +27,8 @@ import { createFilmClock } from './core/clock.ts';
 import { createBufferDeadline } from './core/playhead.ts';
 import { buildTimeline } from './core/timeline.ts';
 import { describeSequenceFrame } from './systems/sequence.ts';
+import { createFlashRun, evaluateFlash, parseFlashPolicy } from './systems/flash.ts';
+import { createFlashLimiter, type FlashGrant } from './core/flash-limiter.ts';
 import { describeStills } from './systems/stills.ts';
 import { planPreload } from './systems/preload.ts';
 import { describeOverlayFrame, selectMonitorQuad } from './systems/overlays.ts';
@@ -80,6 +82,17 @@ export function mountIsland(root: Document) {
     clock.setPaused('visibility', true);
     let active = false;
     let animation = 0;
+    let flashActive = false;
+    const flashPolicy = parseFlashPolicy(host.dataset.flashPolicy);
+    const flashRun = createFlashRun();
+    const flashGrants: FlashGrant[] = [];
+    const flashLimiter = createFlashLimiter({
+      onGrant: grant => {
+        flashGrants.push(grant);
+        if (flashGrants.length > 64) flashGrants.splice(0, flashGrants.length - 64);
+        host.dispatchEvent(new CustomEvent('flashGranted', { detail: { cueId: grant.cueId, at: grant.at }, bubbles: true }));
+      },
+    });
     let player: ReturnType<typeof createMediaPlayer> | null = null;
     let decoder: ReturnType<typeof createDecoder> | null = null;
     let committed: DisplayFrame | null = null;
@@ -185,6 +198,10 @@ export function mountIsland(root: Document) {
         stageWidth: host.clientWidth, stageHeight: host.clientHeight, dpr: view.devicePixelRatio || 1,
       } };
       const frame = timeline.resolve(state.progress);
+      const flash = evaluateFlash(flashRun, { timeline, state, time: view.performance.now(), grants: flashGrants, policy: flashPolicy },
+        (cueId, at) => flashLimiter.request(cueId, at, state.motion));
+      flashActive = flash.active;
+      overlay?.renderFlash(flash.draw);
       if (mediaEnabled) {
         if (!canvas || !player) return;
         const beatShot = state.motion === 'full' && (state.tier === 'lite' || state.beatAssetOverrides.includes(frame.beat))
@@ -213,7 +230,7 @@ export function mountIsland(root: Document) {
             const geometry = project(picture);
             const layers = picture.layers?.map((layer, i) => ({ ...translateLayer(geometry, layer, frame.localT, context.time, i === 0), bitmap: layer.bitmap }));
             const anchor = picture.layers?.findIndex(layer => layer.monitor) ?? -1;
-            canvas?.render({ ...geometry, dpr: context.geometry.dpr, bitmap: picture.bitmap, ambient, layers }, () => {
+            canvas?.render({ ...geometry, dpr: context.geometry.dpr, bitmap: picture.bitmap, ambient, layers, flash: flash.draw }, () => {
               const quad = picture.layers?.[anchor]?.monitor ?? picture.quad;
               overlay?.renderMonitor(picture.aspect === asset.aspect && quad ? breatheQuad(quad, ambient?.breath ?? 0) : null, layers?.[anchor] ?? geometry);
             });
@@ -254,7 +271,7 @@ export function mountIsland(root: Document) {
               const geometry = project(picture);
               const layers = picture.layers?.map((layer, i) => ({ ...translateLayer(geometry, layer, frame.localT, context.time, i === 0), bitmap: layer.bitmap }));
               const anchor = picture.layers?.findIndex(layer => layer.monitor) ?? -1;
-              canvas.render({ ...geometry, dpr: context.geometry.dpr, bitmap: picture.bitmap, layers }, () => {
+              canvas.render({ ...geometry, dpr: context.geometry.dpr, bitmap: picture.bitmap, layers, flash: flash.draw }, () => {
                 committed = picture;
                 commitProgress(state.progress);
                 motionHandoff = false;
@@ -275,7 +292,8 @@ export function mountIsland(root: Document) {
               queueMicrotask(() => { if (accept && accept === acceptCandidate) accept(); });
             }
           } else if (litePlaceholder && state.tier === 'lite') {
-            canvas.render(describeSequenceFrame(context), () => {
+            const placeholder = describeSequenceFrame(context);
+            canvas.render(placeholder ? { ...placeholder, flash: flash.draw } : null, () => {
               committed = null;
               overlay?.render(describeOverlayFrame(context));
               overlay?.renderMonitor(null, context.geometry.dpr);
@@ -321,7 +339,7 @@ export function mountIsland(root: Document) {
             const geometry = project(base);
             const blend = first && second ? { ...project(second), bitmap: second.bitmap, weight: stills.plates[1]!.weight } : undefined;
             const anchorGeometry = dominant === base ? geometry : blend!;
-            canvas.render({ ...geometry, bitmap: base.bitmap, dpr: context.geometry.dpr, blend }, () => {
+            canvas.render({ ...geometry, bitmap: base.bitmap, dpr: context.geometry.dpr, blend, flash: flash.draw }, () => {
               committed = dominant;
               commitProgress(state.progress);
               motionHandoff = false;
@@ -376,7 +394,7 @@ export function mountIsland(root: Document) {
             const displayedShot = assets.shots.find(shot => shot.id === picture.shot);
             const ambient = displayedShot && !picture.plate ? describeAmbient(displayedShot, context.time, state.motion) : undefined;
             const geometry = project(picture);
-            canvas.render({ ...geometry, bitmap: picture.bitmap, dpr: context.geometry.dpr, ambient }, paintedAt => {
+            canvas.render({ ...geometry, bitmap: picture.bitmap, dpr: context.geometry.dpr, ambient, flash: flash.draw }, paintedAt => {
               committed = picture;
               const matched = picture === ready && (!picture.plate || candidate === null);
               if (matched) commitProgress(state.progress, picture.plate);
@@ -402,7 +420,8 @@ export function mountIsland(root: Document) {
       const url = frame.shot.monitorFrames;
       const quad = url ? selectMonitorQuad(frame, monitorData.get(url) ?? undefined) : null;
       const breath = describeAmbient(frame.shot, context.time, state.motion)?.breath ?? 0;
-      canvas?.render(describeSequenceFrame(context), () => {
+      const placeholder = describeSequenceFrame(context);
+      canvas?.render(placeholder ? { ...placeholder, flash: flash.draw } : null, () => {
         overlay?.render(describeOverlayFrame(context));
         overlay?.renderMonitor(quad ? breatheQuad(quad, breath) : null, context.geometry.dpr);
       });
@@ -434,7 +453,7 @@ export function mountIsland(root: Document) {
       const needsClock = mediaEnabled && committed ? committed.layers || (!committed.plate && assets.shots.find(shot => shot.id === committed?.shot)?.ambient)
         : timeline.resolve(state.progress).shot.ambient;
       const waitingForFirstFrame = player && state.tier === 'cinematic' && (!startupResolved || adaptiveHandoff) && !state.beatAssetOverrides.includes(timeline.resolve(state.progress).beat);
-      if (active && canvas && state.motion === 'full' && (needsClock || waitingForFirstFrame) && !animation) {
+      if (active && canvas && state.motion === 'full' && (needsClock || waitingForFirstFrame || flashActive) && !animation) {
         animation = view.requestAnimationFrame(tick);
       }
     };
